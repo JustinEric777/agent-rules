@@ -1,5 +1,9 @@
+class InvalidLabel(ValueError):
+    """The supplied label has no visible text."""
+
+
 def normalize(label: str) -> str:
     value = label.strip()
     if not value:
-        raise ValueError("empty label")
+        raise InvalidLabel("empty label")
     return value

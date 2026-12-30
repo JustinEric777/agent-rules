@@ -380,12 +380,12 @@ def install(source, base, dry_run, selected=SKILLS):
                     (old / name).rename(target)
         raise
     if "update" in actions.values():
-        print(f"原件与上次安装记录保留在 {old}")
+        print(f"原件与上次安装记录保留在 {old}", file=sys.stderr)
     else:
         shutil.rmtree(stage)
 
 
-def main():
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--dry-run", action="store_true", help="仅检查，不写入")
     parser.add_argument(
@@ -397,7 +397,7 @@ def main():
         action="append",
         help="项目级 Skill，可重复指定",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (args.project is None) != (args.skill is None):
         parser.error("--project 和 --skill 必须同时使用")
     home = Path.home()
@@ -434,10 +434,13 @@ def main():
         install(source, root / ".agents", args.dry_run, selected)
     finally:
         os.close(fd)
+    return 0
 
 
 if __name__ == "__main__":
     try:
-        main()
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
     except (ValueError, OSError) as exc:
         sys.exit(str(exc))

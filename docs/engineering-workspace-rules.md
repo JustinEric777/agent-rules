@@ -171,9 +171,19 @@ python3 -B "$KIT/scripts/init_workspace.py" --target "$PWD" --dry-run
 python3 -B "$KIT/scripts/init_workspace.py" --target "$PWD"
 ```
 
-必选 cli 和 workflow。按实际需求增加 api 或 fastapi、sqlite 或 postgresql。选择数据库时使用相邻的数据库 Skill。替换示例逻辑和测试，验证首条真实业务链。
+按[入口规范](../skills/python-project-scaffold/references/entrypoints.md)替换两条 init_project 命令的 --features，始终选择 workflow 和至少一个业务入口。下表为根布局，src 安装后给模块名加上实际包名前缀。
 
-依赖可用时按生成项目的 README 安装并执行检查。以下命令用于尚未替换的根布局示例。
+| 特性 | 对外入口 |
+|---|---|
+| cli,workflow（默认） | python -m cli.command |
+| workflow,api | WSGI 宿主导入 api.router:application |
+| workflow,fastapi | ASGI 宿主导入 api.app:app |
+| cli,workflow,fastapi,server | 命令与 API 共享标签用例。另可用 uv run python -m api.server --port 8000 前台启动，Ctrl+C 退出 |
+| cli,workflow,api | 命令加轻量 WSGI |
+
+api 与 fastapi 互斥。server 只可追加到 FastAPI 组合。按需追加 sqlite 或 postgresql。选择数据库时使用相邻的数据库 Skill。替换示例逻辑和测试，验证首条真实业务链。
+
+依赖可用时按生成项目的 README 安装并执行检查。以下命令用于尚未替换的根布局示例。纯 HTTP 跳过 cli.command，执行产品测试检查请求与响应。
 
 ```bash
 uv sync --group dev
@@ -200,6 +210,8 @@ $python-project-alignment apply 仅执行已确认的订单登记链迁移。保
 ```
 
 audit 分开报告必须修复、建议调整、待确认的特例和无法静态验证的行为。重复回调和原样转发属于评审线索，确认事务、授权和适配价值后再决定。硬性边界违规继续阻断。
+
+先核对 entrypoints、scripts、imports、callers 和 entry_write_overlap。管理命令沿用现有托管和标准库边界。对同一业务分别记录 CLI 输出与退出码、HTTP 契约、权限和失败回读，核实重复写入线索后再抽取共享用例。保留存量的服务导入串。
 
 只接入协作规则时，可明确要求“仅盘点现有 AGENTS、Plan 与验证入口，预览缺失项，保留业务代码、依赖、配置和历史”。不要在存量仓运行空仓初始化。只读盘点命令为 `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"`，仅 audit 是脚本，plan 和 apply 是交给 Skill 的工作模式。对齐期间先记录旧有诊断，新增文件须通过，修改文件不得增加问题。完整声明角色、公开面和允许表后才加 `--check`。
 
@@ -283,3 +295,14 @@ python3 -I -B "$KIT/scripts/init_workspace.py" --target "$PWD" --backup /已审�
 | 存量项目统一实现 | 使用 `$python-project-alignment`，共享 scaffold 的只读检查器 | 一次性全仓覆盖或批量重命名 |
 | 新机器 | 获取可信的规则仓库并执行安装器。项目专属文件从各自备份恢复 | 失效软链接、凭据、信任配置与旧库绝对路径 |
 | 离线手动分发 | 从已验证的同版模板导出空白工作区，核对清单并在目标根增量合并 | 未渲染占位符、其他仓库的 areas、archive、reports、work |
+
+## 入口变更验收
+
+在规则仓库根目录使用有开发依赖的 Python。生成器测试需要回环临时端口、Uvicorn、FastAPI、httpx、uv、pytest、setuptools、wheel 和 Ruff。按改动选用下面的场景。安装器的 stdout 为单个 JSON 操作计划，备份和诊断在 stderr。解析参数或前置检查失败时可能没有 JSON。以退出码 0、实际摘要和再次预览 keep 确认写入。
+
+```bash
+python3 -B skills/python-project-scaffold/tests/check.py scaffold
+python3 -B skills/python-project-alignment/tests/alignment.py
+python3 -B skills/python-project-scaffold/tests/order_sample.py
+python3 -I -B -m unittest discover -s tests -v
+```

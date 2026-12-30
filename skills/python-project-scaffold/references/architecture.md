@@ -1,11 +1,13 @@
 # Python 工程基线
 
-只创建首条业务链需要的模块。公共函数标注输入与结果，路径和时间单位可辨认，边界映射异常，装配层管理资源释放。示例从 cli.command 或 api.router 调用 workflow.labels。替换示例时同步公开入口、调用者、文档及正反测试。
+只创建首条业务链需要的模块。公共函数标注输入与结果，路径和时间单位可辨认，边界映射异常，装配层管理资源释放。根据[入口规范](entrypoints.md)从命令或 HTTP 处理器调用 workflow.labels。替换示例时同步公开入口、调用者、文档及正反测试。
 
 | 模块 | 责任 | 可依赖 |
 |---|---|---|
 | cli/command.py | main(argv)、参数、退出码，按需拆 service.py | workflow、装配入口 |
-| api/router.py | 注册路由与应用装配 | handler、协议模型、bootstrap、workflow |
+| api/app.py、api/server.py | 应用工厂与生命周期、可选前台进程 | router、装配入口或 ASGI 宿主 |
+| api/router.py | 注册路由，轻量 WSGI 可直接分派 | handler、协议模型 |
+| api/dependencies.py | 按需适配已装配依赖 | bootstrap、用例契约 |
 | api/handler | 协议转换、错误映射 | request、response、middleware、workflow，接收已装配的依赖 |
 | api/request、response、middleware | 协议模型与传输规则 | 不反向调用 handler |
 | workflow | 用例顺序、业务事务范围 | 领域、存储接口 |

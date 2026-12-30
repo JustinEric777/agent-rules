@@ -11,3 +11,5 @@
 - 仅收录通用说明、Skill、工程与空白工作区模板、安装和检查工具、最小示例及隔离测试。新增或移动文件时逐项审查后编辑 distribution.txt，使用排序且唯一的仓库相对路径。禁止从当前磁盘自动批准未知文件。
 - 拒绝真实应用代码、专属验证器、会话及验收历史、模型、凭据和环境配置。不得靠忽略、换名或移到测试目录规避审查。订单实现只能是 scaffold 的 tests/fixtures/orders 下的合成夹具。
 - 提交前运行 `python3 -I -B -m unittest discover -s tests -v`，人工审阅 Git 实际差异、未跟踪和忽略的内容。静态特征无法证明业务语义或发现所有敏感信息。可疑项只报路径和原因，先本地核实再分发。先验证干净副本，再运行安装器。
+
+入口变更先读[执行入口](skills/python-project-scaffold/references/entrypoints.md)。按[手册](docs/engineering-workspace-rules.md)验证生成和存量审计，保护既有命令、部署与业务结果。涉及安装实际更新时完整解析 stdout，并单独校验 stderr 和回退原件。

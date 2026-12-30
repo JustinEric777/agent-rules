@@ -28,3 +28,5 @@ workflow = ["orders", "shipping"]
 静态检查不能证明动态导入、运行期回调与事件环、SQL 归属、框架注入、第三方包装或排除范围外的调用。检查报告中的写入和调用者是线索。评审数据写入点，以普通入口验证失败回滚、原件保留及其他进程回读。
 
 报告里的 skipped 包括默认未扫描的目录和链接。盘点时对照版本库文件核对，特别是被默认跳过的 storage、output、logs，顶层有 Python 文件时必须审查并用 include 纳入。tests、plan、缓存、环境与第三方目录不应存放业务包。src 安装布局需设置 root="src/包名"、package="包名"，下属模块名省略包名前缀。角色为 api、cli、entry（已有启动脚本）、bootstrap、workflow、domain:业务名、db、store、task、config、schemas、utils。公开模块采用精确匹配。检查器会标记直接的 SQL 写字面量、常见文件写入和驱动导入。运行时拼接 SQL、经第三方封装的写操作及调用者真实身份仍需核实。
+
+CLI 与 HTTP 不互调，业务层不导入协议框架。管理型 CLI 可另设更严的标准库限制。详见[执行入口](entrypoints.md)。

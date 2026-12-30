@@ -53,6 +53,20 @@ python3 -I -B plan/tools/session.py list
 
 For an existing workspace, start with `python3 -I -B plan/tools/workspace.py status`. To upgrade, preview with `python3 -I -B plan/tools/workspace.py upgrade --dry-run`, then remove the preview flag after review. Installing skills and upgrading a project are separate actions. Current workspace template [0.5.0](skills/python-project-scaffold/assets/VERSION). [Upgrade, repair, export and recovery](skills/python-project-scaffold/references/workspace.md) · [Explicit session handoff](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
 
+## Python entry points
+
+Choose the [entry points](skills/python-project-scaffold/references/entrypoints.md) in an empty project root. This example creates a FastAPI-only service. Review the preview before running the second Python command.
+
+```bash
+S="$HOME/.agents/skills/python-project-scaffold"
+python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi --dry-run
+python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi
+```
+
+The default cli,workflow uses `python -m cli.command`. Select workflow,api for WSGI `api.router:application` or workflow,fastapi for ASGI `api.app:app`. Add cli to share one workflow across both protocols. Only add server to FastAPI when running `python -m api.server` in the foreground. Preserve external hosting and existing management commands. From an existing project root run `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"` for a read-only inventory before migrating one use case at a time.
+
+install.py writes a single JSON plan to stdout and diagnostics and backup notices to stderr. Early errors may leave stdout empty. Confirm success via exit status, installed digests and a second preview.
+
 ## Source of truth
 
 | Source | Responsibility |

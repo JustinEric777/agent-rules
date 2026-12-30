@@ -53,6 +53,20 @@ python3 -I -B plan/tools/session.py list
 
 已有工作区先看 `python3 -I -B plan/tools/workspace.py status`。仅在要升级时运行 `python3 -I -B plan/tools/workspace.py upgrade --dry-run`，核对后去掉预览参数。安装 Skill 和升级项目是两个独立操作。当前工作区模板为 [0.5.0](skills/python-project-scaffold/assets/VERSION)。[版本迁移、补缺、导出和恢复](skills/python-project-scaffold/references/workspace.md) · [显式续接](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
 
+## 新建 Python 执行入口
+
+在空项目根目录按[执行入口](skills/python-project-scaffold/references/entrypoints.md)选择组合。下面是纯 FastAPI 示例。先核对预览，再执行第二条 Python 命令。
+
+```bash
+S="$HOME/.agents/skills/python-project-scaffold"
+python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi --dry-run
+python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi
+```
+
+默认 cli,workflow 用 `python -m cli.command`。workflow,api 提供 WSGI 的 `api.router:application`。workflow,fastapi 提供 ASGI 的 `api.app:app`。双入口追加 cli，共用 workflow。仅 FastAPI 自行前台启动时追加 server 并用 `python -m api.server`。外部托管或管理型 CLI 保留原调用方式。在存量项目根运行 `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"` 只读审计，逐链对齐。
+
+install.py 的 stdout 只输出 JSON 操作计划，警告与备份提示到 stderr。前置错误可无输出。以退出码、目标摘要和再次预览确认完成。
+
 ## 只维护一个来源
 
 | 源码 | 职责 |

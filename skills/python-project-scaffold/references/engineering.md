@@ -13,3 +13,5 @@
 依赖检查支持 tool.engineering.root、package、include 和 exclude。后两项用相对源码根的路径前缀数组。include 可显式纳入默认排除的源码，exclude 优先，严格检查禁止排除源码。隐藏目录、环境、缓存、链接及归档不遍历。动态加载与跨进程调用需另审。根布局与安装布局共用声明格式。
 
 新仓与存量共用[领域边界](module-boundaries.md)、[代码设计](code-design.md)及[代码风格](coding-style.md)。示例资产由 tests/order_sample.py 按登记、履约、取消三步装入临时仓，验证后自动回收。
+
+纯 HTTP 可省略 cli，前台启动仅在 fastapi 组合添加 server。详见[执行入口](entrypoints.md)。

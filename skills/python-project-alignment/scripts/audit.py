@@ -57,7 +57,89 @@ def design_notes(tree, path):
                     )
 
 
+def symbol(node):
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return symbol(node.value) + "." + node.attr
+    return ""
+
+
+def entry_hints(tree, path):
+    """Report candidates only. Do not evaluate expressions or print defaults."""
+    for node in ast.walk(tree):
+        kind = value = ""
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name in {"main", "create_app", "app", "application"}:
+                kind, value = "function", node.name
+        elif isinstance(node, ast.Call):
+            name = symbol(node.func)
+            action = name.rsplit(".", 1)[-1]
+            first = node.args[0] if node.args else None
+            literal = first.value if isinstance(first, ast.Constant) else None
+            if action in {"add_argument", "add_parser", "option", "argument"}:
+                if isinstance(literal, str) and re.fullmatch(r"[-\w]+", literal):
+                    kind, value = "parameter", literal
+                    if action == "add_parser":
+                        kind = (
+                            "management?"
+                            if literal in {"start", "stop", "restart", "status"}
+                            else "command"
+                        )
+            elif action in {"FastAPI", "Flask", "create_app", "APIRouter"}:
+                kind, value = "application", name
+            elif action in {
+                "get",
+                "put",
+                "post",
+                "patch",
+                "delete",
+                "route",
+                "add_api_route",
+            }:
+                if isinstance(literal, str) and literal.startswith("/"):
+                    kind, value = "route?", name + " " + literal.split("?")[0]
+            elif name in {"uvicorn.run", "app.run", "gunicorn.run"}:
+                kind, value = "server", name
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if symbol(target) in {"application", "app"}:
+                    kind, value = "export", symbol(target)
+        if kind:
+            yield {"location": f"{path}:{node.lineno}", "kind": kind, "value": value}
+
+
+def launchers(root):
+    """Only extract literal launch targets from local startup scripts."""
+    launch = re.compile(
+        r"^(?:exec\s+)?(?:uv\s+run\s+)?(?:\S*/)?"
+        r"(python[0-9.]*\s+(?:-m\s+)?|uvicorn\s+|gunicorn\s+)([\w.:/-]+)"
+    )
+    for directory in (root, root / "scripts"):
+        if directory.resolve() != directory or not directory.is_dir():
+            continue
+        for script in sorted(directory.glob("*.sh")):
+            if (
+                script.resolve() != script
+                or not script.is_file()
+                or script.stat().st_size > 262144
+            ):
+                continue
+            for line, text in enumerate(
+                script.read_text(errors="replace").splitlines(), 1
+            ):
+                if match := launch.match(text.strip()):
+                    yield {
+                        "location": f"{script.relative_to(root)}:{line}",
+                        "kind": "launcher?",
+                        "value": match[1] + match[2],
+                    }
+
+
 def review_project(root, data):
+    data["entrypoints"] = list(launchers(root))
+    owners = {}
     for name in data.get("modules", {}).values():
         path = root / name
         if (
@@ -66,7 +148,24 @@ def review_project(root, data):
             or not path.is_file()
         ):
             raise ValueError("source changed during review: " + name)
-        yield from design_notes(ast.parse(path.read_bytes(), name), name)
+        tree = ast.parse(path.read_bytes(), name)
+        yield from design_notes(tree, name)
+        hints = list(entry_hints(tree, name))
+        data["entrypoints"].extend(hints)
+        if hints:
+            for call in ast.walk(tree):
+                if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
+                    if call.func.attr in {
+                        "write_text",
+                        "write_bytes",
+                        "commit",
+                        "execute",
+                        "save",
+                    }:
+                        owners.setdefault(call.func.attr, set()).add(name)
+    data["entry_write_overlap"] = {
+        op: sorted(paths) for op, paths in owners.items() if len(paths) > 1
+    }
 
 
 kit = Path(__file__).resolve().parents[2] / "python-project-scaffold"
@@ -138,13 +237,16 @@ data["review"] = {
     "preserve_pending_review": {
         "entries": data.get("entries", []),
         "scripts": data.get("scripts", {}),
+        "entrypoints": data.get("entrypoints", []),
         "ci": data.get("ci", []),
     },
     "unverified": {
         "dynamic": data.get("manual_review", []),
         "skipped": data.get("skipped", []),
         "possible_writes": data.get("possible_writes", []),
+        "possible_duplicate_writes": data.get("entry_write_overlap", {}),
         "manual": [
+            "dynamic launchers, remote calls, authentication, exit codes and lifecycle",
             "data ownership and runtime callers",
             "contract behavior",
             "effective Ruff settings",

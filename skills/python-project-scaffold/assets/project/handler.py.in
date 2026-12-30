@@ -1,8 +1,8 @@
-from @workflow.labels import normalize
+from @workflow import labels
 
 
 def handle(query: dict[str, list[str]]) -> tuple[str, str]:
     try:
-        return "200 OK", normalize(query.get("label", [""])[0])
-    except ValueError as error:
+        return "200 OK", labels.normalize(query.get("label", [""])[0])
+    except labels.InvalidLabel as error:
         return "400 Bad Request", str(error)

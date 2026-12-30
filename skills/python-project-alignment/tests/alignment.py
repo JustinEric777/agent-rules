@@ -46,6 +46,23 @@ if __name__ == "__main__":
 """
 entry.write_text(main)
 (project / "README.md").write_text("python register.py ORDER")
+legacy = """from pathlib import Path
+from urllib.parse import parse_qs
+
+
+def application(environ, start_response):
+    key = parse_qs(environ["QUERY_STRING"]).get("order", [""])[0].strip()
+    if not key:
+        start_response("400 Bad Request", [])
+        return [b"invalid order"]
+    Path("order.txt").write_text(key, encoding="utf-8")
+    start_response("200 OK", [])
+    return [key.encode()]
+"""
+(project / "api").mkdir()
+(project / "api/router.py").write_text(legacy)
+launcher = project / "serve.sh"
+launcher.write_text("exec gunicorn api.router:application\n")
 original = snapshot(project)
 tool("init_workspace", project)
 before = snapshot(project)
@@ -56,12 +73,16 @@ assert audit["possible_writes"] and audit["style"]["review"] and not audit["conf
 assert audit["review"]["must_fix"] and audit["review"]["recommend"]
 assert audit["review"]["preserve_pending_review"]["entries"] == audit["entries"]
 assert audit["review"]["unverified"]["possible_writes"]
+assert audit["entry_write_overlap"]["write_text"] == ["api/router.py", "register.py"]
+assert any(
+    x["value"] == "gunicorn api.router:application" for x in audit["entrypoints"]
+)
 plan = project / "plan"
 (plan / "active").mkdir(parents=True)
 task = plan / "active/project-alignment.md"
 task.write_text("""# 订单登记
 ## 当前续接检查点
-保留 register.py 入口与退出码。register.main 校验移至领域，用例调度，写入归 store。调用方是原脚本用户。数据覆盖风险由隔离前后回读控制。基线后迁移，输出、错误或原件保留不一致则停止并恢复本步。
+保留 WSGI api.router:application 与 serve.sh，复用登记用例。保留 register.py 入口与退出码。register.main 校验移至领域，用例调度，写入归 store。调用方是原脚本用户。数据覆盖风险由隔离前后回读控制。基线后迁移，输出、错误或原件保留不一致则停止并恢复本步。
 """)
 (plan / "README.md").write_text("[登记](active/project-alignment.md)")
 assert {k for k, v in snapshot(project).items() if before.get(k) != v} == {
@@ -83,6 +104,25 @@ def contract():
     )
     assert (WORK / "order.txt").read_text() == "abc"
 
+    run(
+        PY,
+        "-B",
+        "-c",
+        """import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from api.router import application
+for query, code, expected in [('order=+http+', '200', b'http'),('order=+', '400', b'invalid order')]:
+    statuses = []
+    assert application({'QUERY_STRING':query}, lambda s,h: statuses.append(s)) == [expected]
+    assert len(statuses) == 1 and statuses[0].startswith(code)
+    assert Path('order.txt').read_text() == 'http'
+""",
+        str(project),
+        cwd=WORK,
+    )
+    assert snapshot(project)["serve.sh"] == original["serve.sh"]
+
 
 contract()
 entry.write_text(main.replace("return 2", "return 3"))
@@ -98,6 +138,20 @@ files = {
 
 if __name__ == "__main__":
     raise SystemExit(main())
+""",
+    "api/router.py": """from urllib.parse import parse_qs
+
+from bootstrap.orders import execute
+
+
+def application(environ, start_response):
+    try:
+        record = execute(parse_qs(environ["QUERY_STRING"]).get("order", [""])[0])
+    except ValueError as error:
+        start_response("400 Bad Request", [])
+        return [str(error).encode()]
+    start_response("200 OK", [])
+    return [record.encode()]
 """,
     "cli/command.py": """import sys
 
@@ -154,6 +208,7 @@ dev=["ruff==0.14.10"]
 public=["domain.order"]
 [tool.engineering.modules]
 register="entry"
+api="api"
 cli="cli"
 bootstrap="bootstrap"
 workflow="workflow"
@@ -161,6 +216,7 @@ domain="domain:orders"
 store="store"
 [tool.engineering.allowed]
 register = ["cli"]
+api = ["bootstrap"]
 cli = ["bootstrap"]
 bootstrap = ["workflow","store"]
 workflow = ["domain"]
@@ -174,6 +230,8 @@ for name, data in files.items():
     path.write_text(data)
 contract()
 report = json.loads(audit_target(project, "--check"))
+assert sorted(report["callers"]["bootstrap.orders"]) == ["api.router", "cli.command"]
+assert not report["entry_write_overlap"]
 assert not report["style"]["review"]
 assert not report["review"]["must_fix"] and not report["review"]["recommend"]
 settings = run(
@@ -229,7 +287,54 @@ before_review = snapshot(probe)
 failure = json.loads(audit_target(probe, "--check", fail=True))
 assert any("forbidden dependency" in msg for msg in failure["review"]["must_fix"])
 assert failure["review"]["recommend"] == notes and snapshot(probe) == before_review
+routing = WORK / "routing"
+routing.mkdir()
+(routing / "pyproject.toml").write_text('[project.scripts]\nlegacy = "manage:main"\n')
+(routing / "manage.py").write_text("""import argparse
+from fastapi import FastAPI
+
+raise RuntimeError("never import")
+app = FastAPI()
+parser = argparse.ArgumentParser()
+parser.add_argument("--host")
+commands = parser.add_subparsers()
+commands.add_parser("status")
+commands.add_parser("register")
+
+@app.post("/order")
+def register():
+    pass
+
+def main():
+    pass
+""")
+(routing / "scripts").mkdir()
+(routing / "scripts/run.sh").write_text(
+    "uvicorn manage:app --port 8000\ntouch side-effect\n"
+)
+(routing / "escape.sh").symlink_to(launcher)
+baseline = snapshot(routing)
+inventory = json.loads(audit_target(routing))
+assert snapshot(routing) == baseline and not (WORK / "side-effect").exists()
+records = inventory["entrypoints"]
+assert all(":" in record["location"] for record in records)
+assert {
+    ("parameter", "--host"),
+    ("management?", "status"),
+    ("command", "register"),
+    ("route?", "app.post /order"),
+    ("export", "app"),
+    ("launcher?", "uvicorn manage:app"),
+} <= {(x["kind"], x["value"]) for x in records}
+assert not any("escape.sh" in record["location"] for record in records)
+assert inventory["scripts"] == {"legacy": "manage:main"}
 save(
+    inventory=[
+        "CLI parameters, management and business subcommands",
+        "ASGI, WSGI, shell and project.scripts",
+        "no imports, no writes",
+        "duplicate write candidates before extraction",
+    ],
     design=[
         "callback group",
         "pass-through",
@@ -242,8 +347,17 @@ save(
     ruff_settings="cli/command.py",
     audit_unchanged=before,
     plan_writes=["plan/README.md", "plan/active/project-alignment.md"],
-    apply=["register.py", "cli", "bootstrap", "workflow", "domain", "store"],
+    apply=[
+        "api/router.py",
+        "register.py",
+        "cli",
+        "bootstrap",
+        "workflow",
+        "domain",
+        "store",
+    ],
     baseline_and_final=[
+        "WSGI 200/400, script preserved, shared bootstrap",
         "exit 0",
         "exit 2",
         "stdout/stderr",

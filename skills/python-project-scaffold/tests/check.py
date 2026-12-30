@@ -55,6 +55,72 @@ def save(**kwargs):
     print(data)
 
 
+def server_checks(cwd, prefix):
+    module = prefix + "api.server"
+    cmd = [PY, "-B", "-m", module]
+    assert run(PY, "-B", "-c", f"import {module}", cwd=cwd, timeout=5) == ""
+    assert "--port" in run(*cmd, "--help", cwd=cwd, timeout=5)
+    for args in (["--port", "0"], ["--port", "65536"], ["--po", "1"]):
+        res = subprocess.run(
+            [*cmd, *args], cwd=cwd, text=True, capture_output=True, timeout=5
+        )
+        assert res.returncode == 2 and not res.stdout and "usage:" in res.stderr
+    if prefix:
+        return
+    import socket
+    import time
+    from http.client import HTTPConnection
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        host, port = probe.getsockname()
+    process = subprocess.Popen(
+        [*cmd, "--port", str(port)],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 12
+        while process.poll() is None and time.monotonic() < deadline:
+            conn = HTTPConnection(host, port, timeout=2)
+            try:
+                conn.connect()
+                conn.request(
+                    "POST",
+                    "/label",
+                    '{"label":" ready "}',
+                    {"Content-Type": "application/json"},
+                )
+                response = conn.getresponse()
+                assert response.status == 200 and json.loads(response.read()) == {
+                    "label": "ready"
+                }
+                break
+            except ConnectionRefusedError:
+                time.sleep(0.05)
+            finally:
+                conn.close()
+        else:
+            raise AssertionError("server did not become ready")
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        try:
+            _, logs = process.communicate(timeout=8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+    assert process.returncode in (0, -15) and "Application shutdown complete" in logs, (
+        logs
+    )
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind((host, port))
+
+
 def scaffold():
     def init(root, layout, features, *args, **kw):
         return tool(
@@ -72,6 +138,42 @@ def scaffold():
             **kw,
         )
 
+    invalid = WORK / "invalid"
+    for selection in (
+        "cli",
+        "workflow",
+        "server,workflow",
+        "workflow,cli,server",
+        "workflow,api,server",
+        "workflow,api,fastapi",
+        "workflow,other",
+        "workflow,cli,sqlite,postgresql",
+    ):
+        assert "features" in init(invalid, "root", selection, fail=True)
+        assert not invalid.exists()
+    for feature in ("api", "fastapi"):
+        pure = WORK / feature
+        init(pure, "root", "workflow," + feature)
+        config = (pure / "pyproject.toml").read_text()
+        assert "cli" not in config and "uvicorn" not in config
+        assert not (pure / "cli").exists() and not (pure / "tests/test_cli.py").exists()
+        assert not (pure / "api/server.py").exists()
+        for f in ("README.md", "AGENTS.md", "docs/api.md"):
+            assert "cli.command" not in (pure / f).read_text()
+        if feature == "api":
+            assert "fastapi" not in config and "httpx" not in config
+        else:
+            assert "fastapi" in config and "httpx" in config
+        result = run(
+            PY, "-B", "-m", "unittest", "discover", "-s", "tests", "-v", cwd=pure
+        )
+        assert "test_contract" in result and "test_dependency_boundaries" in result
+    packaged = WORK / "packaged"
+    init(packaged, "src", "workflow,fastapi,server,postgresql")
+    config = (packaged / "pyproject.toml").read_text()
+    assert "psycopg" in config and "uvicorn" in config
+    assert (packaged / "src/sample/db/schema.sql").is_file()
+    server_checks(packaged / "src", "sample.")
     a = WORK / "root"
     b = WORK / "installed"
     for root, layout, features in [
@@ -185,6 +287,7 @@ def scaffold():
     )
     py = b / ".venv/bin/python"
     discovery(b, py, "unittest", b / "src/sample")
+    assert run(py, "-B", "-m", "sample.cli.command", " abc ", env=isolated) == "abc\n"
     run(
         py,
         "-c",
@@ -215,7 +318,9 @@ with open_connection(path) as db:
 """,
     )
     c = WORK / "service"
-    init(c, "root", "cli,workflow,fastapi")
+    init(c, "root", "cli,workflow,fastapi,server")
+    server_checks(c, "")
+    run(PY, "-B", "-m", "unittest", "discover", "-s", "tests", cwd=c, env=isolated)
     run("ruff", "check", "--no-cache", ".", cwd=c)
     run("ruff", "format", "--check", "--no-cache", ".", cwd=c)
     run(
@@ -223,14 +328,38 @@ with open_connection(path) as db:
         "-c",
         """import asyncio
 import httpx
-from api.router import app
+import io
+from contextlib import redirect_stdout, redirect_stderr
+from unittest.mock import patch, call
+from api.app import app
+from cli.command import main
+from workflow import labels
 async def contract():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://fixture") as client:
-        for text,status in [(' demo ',200),('',422),(' ',400)]:
-            result=await client.post('/label',json={'label':text})
-            assert result.status_code==status and (status!=200 or result.json()=={'label':'demo'})
-asyncio.run(contract())
-""",
+        with patch.object(labels, "normalize", wraps=labels.normalize) as use_case:
+            for text,status in [(' demo ',200),('',422),(' ',400)]:
+                result=await client.post('/label',json={'label':text})
+                assert result.status_code==status and (status!=200 or result.json()=={'label':'demo'})
+                if status==422:
+                    use_case.assert_not_called()
+                    continue
+                out,err=io.StringIO(),io.StringIO()
+                with redirect_stdout(out),redirect_stderr(err):
+                    try:
+                        code=main([text])
+                    except SystemExit as exc:
+                        code=exc.code
+                assert use_case.call_args_list==[call(text),call(text)]
+                use_case.reset_mock()
+                if status==200:
+                    assert code==0 and out.getvalue()==result.json()["label"]+"\\n" and not err.getvalue()
+                else:
+                    assert code==2 and not out.getvalue() and result.json()["detail"] in err.getvalue()
+        with patch.object(labels, "normalize", side_effect=RuntimeError("private failure")), redirect_stderr(io.StringIO()) as err:
+            assert main(["demo"])==1 and "private failure" not in err.getvalue()
+        with patch.object(labels, "normalize", side_effect=KeyboardInterrupt):
+            assert main(["demo"])==130
+asyncio.run(contract())""",
         cwd=c,
         timeout=15,
     )
@@ -296,6 +425,66 @@ asyncio.run(contract())
         assert reason in out and rel in out, out
         path.unlink()
 
+    def product_gate_case(relative, source, message, expand=False):
+        bad = c / relative
+        saved = config.read_text()
+        assert not bad.exists()
+        try:
+            bad.write_text(source)
+            if expand:
+                config.write_text(
+                    saved.replace('cli = ["workflow"]', 'cli = ["workflow", "api"]')
+                )
+            out = run(
+                PY,
+                "-B",
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                "tests",
+                "-p",
+                "test_architecture.py",
+                cwd=c,
+                fail=True,
+            )
+            assert "test_dependency_boundaries" in out and message in out, out
+            assert relative in out or (expand and "cli -> api" in out), out
+        finally:
+            bad.unlink()
+            if expand:
+                config.write_text(saved)
+
+    product_gate_case(
+        "cli/leak.py", "import api.handler.labels", "forbidden dependency"
+    )
+    product_gate_case("api/leak.py", "import cli.command", "forbidden dependency")
+    product_gate_case(
+        "cli/leak.py", "import api.handler.labels", "forbidden role direction", True
+    )
+    product_gate_case("api/leak.py", "import storage.entity", "forbidden dependency")
+    product_gate_case(
+        "workflow/leak.py", "from fastapi import HTTPException", "framework in core"
+    )
+    product_gate_case("models/leak.py", "import argparse", "framework in core")
+    run(
+        PY,
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_architecture.py",
+        cwd=c,
+    )
+    reject(
+        b,
+        "src/sample/cli/direct.py",
+        "import sample.db.repository",
+        "forbidden dependency",
+    )
     reject(a, "nested/new/deep.py", "x=1", "unregistered")
     reject(
         b,
@@ -327,7 +516,12 @@ asyncio.run(contract())
             "dry run",
             "idempotence",
             "cli ok/exit 2",
-            "WSGI 200/400",
+            "pure WSGI and ASGI detached tests, no CLI",
+            "WSGI 200/400/404/405",
+            "shared workflow spy: CLI/ASGI success and rejection, no call on protocol error",
+            "CLI help/parse/runtime/interrupt and split streams",
+            "src PostgreSQL + server import/help/port, root uvicorn loopback request, shutdown and rebind",
+            "product test rejects CLI/API mutual access, widened policy, concrete storage, frameworks in core",
             "FastAPI 200/400/422",
             "models/include/exclude/empty",
             "sqlite commit/rollback",

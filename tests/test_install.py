@@ -26,7 +26,7 @@ class InstallTests(unittest.TestCase):
         self.state = self.base / install.STATE
         self.env = dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1")
 
-    def call(self, *args, fail=False):
+    def call(self, *args, fail=False, split=False):
         proc = subprocess.run(
             [sys.executable, "-I", "-B", *args],
             cwd=self.home,
@@ -35,7 +35,7 @@ class InstallTests(unittest.TestCase):
             text=True,
         )
         self.assertEqual(proc.returncode == 0, not fail, proc.stderr + proc.stdout)
-        return proc.stdout
+        return proc if split else proc.stdout
 
     def test_portable_workspace(self):
         script = ROOT / "install.py"
@@ -141,7 +141,21 @@ class InstallTests(unittest.TestCase):
             install.fingerprint(self.dest),
             install.fingerprint(install.SOURCE, source=True),
         )
-        self.call(clone / "install.py")
+        result = self.call(clone / "install.py", split=True)
+        actions = json.loads(result.stdout)["skills"]
+        for name in install.SKILLS[:2]:
+            self.assertEqual(actions[name], "update")
+        previous = next(
+            path
+            for path in self.base.glob(".agent-rules-*/previous")
+            if str(path) in result.stderr
+        )
+        self.assertIn(str(previous), result.stderr)
+        self.assertEqual(
+            (previous / install.SKILLS[0] / "SKILL.md").read_bytes(),
+            (install.SOURCE / install.SKILLS[0] / "SKILL.md").read_bytes(),
+        )
+        self.assertEqual((previous / install.STATE).read_bytes(), old)
         self.assertEqual(
             install.fingerprint(self.dest), install.fingerprint(clone / "skills")
         )

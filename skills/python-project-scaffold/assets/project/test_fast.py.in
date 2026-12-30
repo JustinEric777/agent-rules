@@ -1,0 +1,31 @@
+import unittest
+
+import httpx
+
+from @api.app import app, create_app
+
+
+class HttpLabels(unittest.IsolatedAsyncioTestCase):
+    async def test_contract(self) -> None:
+        other = create_app()
+        self.assertIsNot(app, other)
+        for instance in (app, other):
+            paths = [route.path for route in instance.routes]
+            self.assertEqual(paths.count("/label"), 1)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://fixture"
+        ) as client:
+            for body, status in (
+                ({"label": " demo "}, 200),
+                ({}, 422),
+                ({"label": ""}, 422),
+                ({"label": " "}, 400),
+            ):
+                result = await client.post("/label", json=body)
+                self.assertEqual(result.status_code, status)
+                if status == 200:
+                    self.assertEqual(result.json(), {"label": "demo"})
+                if status == 400:
+                    self.assertEqual(result.json(), {"detail": "empty label"})
+            self.assertEqual((await client.get("/label")).status_code, 405)
+            self.assertEqual((await client.post("/missing")).status_code, 404)

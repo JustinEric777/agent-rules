@@ -1,0 +1,24 @@
+import unittest
+from wsgiref.util import setup_testing_defaults
+
+from @api.router import application
+
+
+class HttpLabels(unittest.TestCase):
+    def test_contract(self) -> None:
+        for path, method, query, code, body in (
+            ("/label", "GET", "label=+demo+", 200, b"demo"),
+            ("/label", "GET", "", 400, b"empty label"),
+            ("/label", "GET", "label=", 400, b"empty label"),
+            ("/label", "GET", "label=+", 400, b"empty label"),
+            ("/label", "POST", "", 405, b""),
+            ("/missing", "GET", "", 404, b""),
+        ):
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update(PATH_INFO=path, REQUEST_METHOD=method, QUERY_STRING=query)
+            seen = []
+            output = application(environ, lambda s, h: seen.append((s, h)))
+            self.assertEqual(output, [body])
+            self.assertEqual(int(seen[0][0][:3]), code)
+            self.assertIn(("Content-Type", "text/plain; charset=utf-8"), seen[0][1])

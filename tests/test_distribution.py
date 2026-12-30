@@ -54,7 +54,7 @@ class DistributionTests(unittest.TestCase):
             shutil.copy2(ROOT / name, dest)
         self.kit = self.repo / "skills" / install.SKILLS[0]
 
-    def invoke(self, *args, fail=False, cwd=None):
+    def invoke(self, *args, fail=False, cwd=None, split=False):
         result = subprocess.run(
             [sys.executable, "-B", *args],
             cwd=cwd or self.home,
@@ -63,6 +63,8 @@ class DistributionTests(unittest.TestCase):
             capture_output=True,
         )
         self.assertEqual(result.returncode != 0, fail, result.stderr)
+        if split:
+            return result
         return result.stderr if fail else result.stdout + result.stderr
 
     def denied(self, reason):
@@ -205,6 +207,10 @@ class DistributionTests(unittest.TestCase):
             "cli,workflow",
         )
         product = snapshot(project)
+        rules = product["AGENTS.md"].decode()
+        self.assertNotIn(r"\n", rules)
+        self.assertNotIn("{entries}", rules)
+        self.assertIn('`python -m cli.command " demo "`', rules)
         self.invoke("-I", scripts / "init_workspace.py", "--target", project)
         files = snapshot(project)
         self.assertEqual(
@@ -318,11 +324,11 @@ class DistributionTests(unittest.TestCase):
         self.invoke(*combined, fail=True)
         self.assertEqual(snapshot(dest / ui), ui_before)
         self.assertEqual(page.read_text(), "local customization")
-        output = self.invoke(*entry, ui)
-        result, end = json.JSONDecoder().raw_decode(output)
+        output = self.invoke(*entry, ui, split=True)
+        result = json.loads(output.stdout)
         self.assertEqual(result["skills"], {ui: "update"})
         backup = next(local.glob(".agent-rules-*/previous"))
-        self.assertIn(str(backup), output[end:])
+        self.assertIn(str(backup), output.stderr)
         self.assertEqual(snapshot(backup / ui), ui_before)
         self.assertEqual(snapshot(dest / ui), snapshot(source / ui))
         self.assertEqual(page.read_text(), "local customization")

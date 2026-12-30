@@ -1,5 +1,6 @@
 """Create an empty project's first runnable example."""
 
+import json
 import keyword
 import re
 import shutil
@@ -25,14 +26,22 @@ def main():
     ):
         p.error("use a unique package name")
     features = set(args.features.split(","))
+    cli = "cli" in features
+    http = features & {"api", "fastapi"}
+    databases = features & {"sqlite", "postgresql"}
+    server = "server" in features
     if (
-        not {"cli", "workflow"}
-        <= features
-        <= {"cli", "workflow", "api", "fastapi", "sqlite", "postgresql"}
-        or len(features & {"api", "fastapi"}) > 1
-        or len(features & {"sqlite", "postgresql"}) > 1
+        features
+        - {"cli", "workflow", "api", "fastapi", "server", "sqlite", "postgresql"}
+        or "workflow" not in features
+        or not (cli or http)
+        or len(http) > 1
+        or len(databases) > 1
+        or (server and "fastapi" not in features)
     ):
-        p.error("expected cli,workflow plus optional api or fastapi and one database")
+        p.error(
+            "features require workflow and cli or one HTTP adapter (api or fastapi), server only with fastapi, at most one database"
+        )
     root = safe(args.target)
     version = (BASE / "assets/VERSION").read_text().strip()
     marker = f"# python-project-scaffold {version} {name} {args.layout} {','.join(sorted(features))}\n"
@@ -52,6 +61,8 @@ def main():
     if "fastapi" in features:
         deps.append("fastapi==0.141.1")
         dev.append("httpx==0.28.1")
+    if server:
+        deps.append("uvicorn==0.52.1")
     toml = (
         marker
         + f'''[project]
@@ -83,19 +94,21 @@ where = ["src"]
     else:
         toml += "[tool.uv]\npackage = false\n\n"
     toml += template("style.toml").replace("py312", "py" + args.python.replace(".", ""))
-    toml += f'\n[tool.engineering]\nroot = "{path.rstrip("/") or "."}"\npackage = "{prefix.rstrip(".")}"\n\n[tool.engineering.allowed]\ncli = ["workflow"]\nworkflow = []\n'
-    roles = ["cli", "workflow"]
-    if features & {"api", "fastapi"}:
-        roles.append("api")
-    if features & {"sqlite", "postgresql"}:
-        roles.append("db")
-    listing = "".join(f'{k} = "{k}"\n' for k in roles)
-    toml = toml.replace(
-        "[tool.engineering.allowed]",
-        "public = []\n\n[tool.engineering.modules]\n"
-        + listing
-        + "\n[tool.engineering.allowed]",
-    )
+    toml += f'\n[tool.engineering]\nroot = "{path.rstrip("/") or "."}"\npackage = "{prefix.rstrip(".")}"\npublic = []\n\n[tool.engineering.modules]\n'
+    roles = {}
+    if cli:
+        roles["cli"] = ["workflow"]
+    roles["workflow"] = []
+    if http:
+        roles["api"] = ["workflow"]
+    if databases:
+        roles["db"] = []
+    toml += "".join(f'{k} = "{k}"\n' for k in roles)
+    toml += "\n[tool.engineering.allowed]\n"
+    for role, allowed in roles.items():
+        toml += f"{role} = {json.dumps(allowed)}\n"
+    entries = []
+    commands = []
     files = {}
 
     def module(rel, text):
@@ -106,25 +119,43 @@ where = ["src"]
 
     if src:
         files[path + "__init__.py"] = ""
-    module("cli/command.py", template("command.py.in"))
+    if cli:
+        module("cli/command.py", template("command.py.in"))
+        files["tests/test_cli.py"] = template("test.py.in")
+        entries.append(
+            f'- `python -m {prefix}cli.command " demo "` 输出 demo。空白或参数错误退出 2，运行错误 1，中断 130。'
+        )
+        commands.append(f'uv run python -m {prefix}cli.command " demo "')
+    if http:
+        target = prefix + (
+            "api.app:app" if "fastapi" in features else "api.router:application"
+        )
+        entries.append(f"- HTTP 宿主导入 `{target}`，见 [接口](docs/api.md)。")
     module("workflow/labels.py", template("labels.py.in"))
     if "api" in features:
         module("api/router.py", template("router.py.in"))
         module("api/handler/labels.py", template("handler.py.in"))
-        toml += 'api = ["workflow"]\n'
+        files["tests/test_api.py"] = template("test_wsgi.py.in")
         files["docs/api.md"] = (
-            f"# HTTP\n\nWSGI `{prefix}api.router:application`。GET /label?label=a 返回纯文本。空值返回 400。\n"
+            f"# HTTP\n\nWSGI `{prefix}api.router:application`。GET /label?label=a 返回纯文本。缺失、空值或空白返回 400，路径错误 404，方法错误 405。\n"
         )
     if "fastapi" in features:
+        module("api/app.py", template("fast_app.py.in"))
+        files["tests/test_api.py"] = template("test_fast.py.in")
         for item in ("router", "request", "handler", "response"):
             rel = "router.py" if item == "router" else f"{item}/labels.py"
             module("api/" + rel, template(f"fast_{item}.py.in"))
-        toml += 'api = ["workflow"]\n'
         files["docs/api.md"] = (
-            f"# HTTP\n\nFastAPI `{prefix}api.router:app`。POST /label 接收 JSON 字段 label，成功返回去空白的 label，缺失或空值返回 422，全空白返回 400。\n"
+            f"# HTTP\n\nFastAPI `{prefix}api.app:app`。POST /label 接收 JSON 字段 label，成功返回去空白的 label，缺失或空值返回 422，全空白返回 400，路径错误 404，方法错误 405。\n"
         )
-    for engine in features & {"sqlite", "postgresql"}:
-        toml += "db = []\n"
+    if server:
+        module("api/server.py", template("fast_server.py.in"))
+        start = f"python -m {prefix}api.server"
+        entries.append(f"- `{start}` 仅前台运行，默认回环 8000，Ctrl+C 停止。")
+        files["docs/api.md"] += (
+            f"\n前台启动 `uv run {start} --host 127.0.0.1 --port 8000`。\n"
+        )
+    for engine in databases:
         db = safe(BASE.parent / "python-db-engineering/assets" / engine)
         for part in ("connection.py", "repository.py", "schema.py", "schema.sql"):
             f = safe(db / part)
@@ -132,7 +163,7 @@ where = ["src"]
                 p.error(f"missing python-db-engineering asset {f}")
             module("db/" + f.name, f.read_text())
         files["docs/database.md"] = (
-            f"# {engine}\n\n独立样例。装配层显式传入数据库路径或测试 DSN。建表和事务由调用方控制。默认 CLI 不写库。\n"
+            f"# {engine}\n\n独立样例。装配层显式传入数据库路径或测试 DSN。建表和事务由调用方控制。标签用例不写库。\n"
         )
     responsibilities = {
         "cli": "命令参数、错误映射和退出码",
@@ -149,16 +180,21 @@ where = ["src"]
         for name in sorted(files)
         if name.endswith(".py") and not name.endswith("__init__.py")
     )
+    overview = "\n".join(entries)
+    overview_for_docs = overview.replace("(docs/api.md)", "(api.md)")
+    demo = "".join(command + "\n" for command in commands)
     files.update(
         {
-            "README.md": f'# {name}\n\n示例链为标签去空白。按实际业务替换。\n\n```bash\nuv sync --group dev\nuv run python -m {prefix}cli.command " demo "\nuv run python -m unittest discover -s tests\nuv run ruff format --check .\nuv run ruff check .\n```\n\n默认测试已包含架构检查。单独排查可用 `uv run python -I -B tests/architecture/inspect_project.py --target . --check`。检查器随源码独立运行，来源是同版 scaffold/scripts/inspect_project.py。增加第二项业务先查 docs/module-boundaries.md，复用原领域规则，跨域经公开契约，再登记角色、依赖与写入方。\n',
+            "README.md": f"# {name}\n\n示例链为标签去空白。按实际业务替换。\n\n{overview}\n\n```bash\nuv sync --group dev\n{demo}uv run python -m unittest discover -s tests\nuv run ruff format --check .\nuv run ruff check .\n```\n\n默认测试已包含架构检查。单独排查可用 `uv run python -I -B tests/architecture/inspect_project.py --target . --check`。检查器随源码独立运行，来源是同版 scaffold/scripts/inspect_project.py。增加第二项业务先查 docs/module-boundaries.md，复用原领域规则，跨域经公开契约，再登记角色、依赖与写入方。\n",
             "AGENTS.md": (BASE / "assets/project/agents.md")
             .read_text()
-            .replace("{map}", locations),
+            .replace("{map}", locations)
+            .replace("{entries}", overview),
+            "docs/entrypoints.md": (BASE / "references/entrypoints.md").read_text(),
             "docs/code-design.md": (BASE / "references/code-design.md").read_text(),
             "tests/test_architecture.py": template("test_architecture.py.in"),
             "docs/architecture.md": architecture
-            + f"\n## 当前源码入口\n\n生成基线 {version}，Python {args.python}。下方是实际项目路径，上方表格说明按需选择的角色。\n\n{tree}\n",
+            + f"\n## 当前源码入口\n\n生成基线 {version}，Python {args.python}。下方是实际项目路径，上方表格说明按需选择的角色。\n\n{overview_for_docs}\n\n{tree}\n",
             "docs/module-boundaries.md": (
                 BASE / "references/module-boundaries.md"
             ).read_text(),
@@ -168,7 +204,6 @@ where = ["src"]
             ).read_text(),
             "pyproject.toml": toml,
             ".editorconfig": template("editorconfig"),
-            "tests/test_cli.py": template("test.py.in"),
             ".gitignore": ".venv/\n__pycache__/\n.ruff_cache/\n*.egg-info/\n.pytest_cache/\n/plan/\n/.agents/\n/.codex/\n",
         }
     )

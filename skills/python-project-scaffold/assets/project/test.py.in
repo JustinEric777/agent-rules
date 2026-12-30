@@ -4,9 +4,36 @@ import unittest
 
 
 class Labels(unittest.TestCase):
-    def test_cli(self):
+    def test_cli(self) -> None:
         command = [sys.executable, "-m", "@cli.command"]
-        self.assertEqual(subprocess.check_output([*command, " ok "], text=True), "ok\n")
-        result = subprocess.run([*command, " "], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("empty label", result.stderr)
+        for args, code, out, error in (
+            ([" demo "], 0, "demo\n", ""),
+            ([" ok "], 0, "ok\n", ""),
+            (["--help"], 0, "usage:", ""),
+            ([], 2, "", "usage:"),
+            (["--unknown"], 2, "", "usage:"),
+            ([" "], 2, "", "empty label"),
+        ):
+            with self.subTest(args=args):
+                proc = subprocess.run(
+                    [*command, *args], capture_output=True, text=True, timeout=10
+                )
+                self.assertEqual(proc.returncode, code, proc.stderr)
+                if args == ["--help"]:
+                    self.assertIn(out, proc.stdout)
+                else:
+                    self.assertEqual(proc.stdout, out)
+                if error:
+                    self.assertIn(error, proc.stderr)
+                else:
+                    self.assertEqual(proc.stderr, "")
+
+    def test_import(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-c", "import @cli.command"],
+            capture_output=True,
+            timeout=10,
+        )
+        self.assertEqual(
+            (result.returncode, result.stdout, result.stderr), (0, b"", b"")
+        )

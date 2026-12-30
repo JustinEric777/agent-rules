@@ -3,5 +3,8 @@ from fastapi import FastAPI
 from @api.handler.labels import create_label
 from @api.response.labels import LabelResult
 
-app = FastAPI()
-app.add_api_route("/label", create_label, methods=["POST"], response_model=LabelResult)
+
+def register_routes(app: FastAPI) -> None:
+    app.add_api_route(
+        "/label", create_label, methods=["POST"], response_model=LabelResult
+    )
