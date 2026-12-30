@@ -1,4 +1,4 @@
-"""Exercise both upgrade profiles using verified files from an empty 0.4.0, 0.5.0 or 0.5.1 export."""
+"""Exercise both upgrade profiles using verified files from an supported empty export."""
 
 import json
 import os
@@ -11,8 +11,8 @@ from check import KIT, PY, WORK, digest, run, save, snapshot
 
 legacy = Path(sys.argv[1]).absolute()
 release = json.loads((legacy / "plan/workspace.json").read_text())["workspace_version"]
-assert release in {"0.4.0", "0.5.0", "0.5.1"}
-expected = json.loads((KIT / f"assets/legacy-{release}.json").read_text())
+assert release in {"0.5.0", "0.5.1"}
+expected = json.loads((KIT / f"assets/migrations/{release}.json").read_text())
 target_version = (KIT / "assets/VERSION").read_text().strip()
 assert json.loads((legacy / "plan/workspace.json").read_text()) == expected
 script = KIT / "scripts/init_workspace.py"
@@ -62,10 +62,18 @@ def upgrade(root, *extra, fail=False):
 for gate in [False, True]:
     root = fixture(f"profile-{gate}", gate)
     before = snapshot(root)
-    upgrade(root, "--dry-run")
+    fixture_caps = json.loads((root / "plan/workspace.json").read_bytes())[
+        "capabilities"
+    ]
+    preview = json.loads(upgrade(root, "--dry-run"))
     assert before == snapshot(root)
-    upgrade(root)
+    assert json.loads(upgrade(root)) == preview
     after = snapshot(root)
+    assert (
+        json.loads((root / "plan/workspace.json").read_bytes())["capabilities"]
+        == fixture_caps
+    )
+    assert not json.loads(upgrade(root, "--dry-run"))["update"]
     assert all(
         after[k] == v
         for k, v in before.items()
@@ -119,6 +127,52 @@ for case in (
     upgrade(root, "--dry-run", fail=True)
     upgrade(root, fail=True)
     assert snapshot(root) == before
+
+for invalid in ("0.4.0", "0.5.99", "0.6.1", "0.7.0", "../0.5.0"):
+    root = fixture("unsupported-" + invalid.replace("/", "-"))
+    path = root / "plan/workspace.json"
+    old = json.loads(path.read_bytes())
+    old["workspace_version"] = invalid
+    path.write_text(json.dumps(old))
+    original = snapshot(root)
+    for args in (["--dry-run"], []):
+        message = upgrade(root, *args, fail=True)
+        reason = "unrecognized workspace" if "/" in invalid else "unsupported workspace"
+        assert reason in message and snapshot(root) == original
+
+# A broken asset affects only a migration from that exact source.
+copy = WORK / "kit"
+shutil.copytree(KIT, copy)
+other = "0.5.1" if release == "0.5.0" else "0.5.0"
+folder = copy / "assets/migrations"
+(folder / f"{other}.json").unlink()
+isolated = copy / "scripts/init_workspace.py"
+root = fixture("valid-source")
+run(PY, "-I", "-B", isolated, "--target", root, "--upgrade")
+asset = folder / f"{release}.json"
+root = fixture("damaged-source")
+original = snapshot(root)
+for mode in ("corrupt", "missing"):
+    if mode == "corrupt":
+        asset.write_text("{}")
+    else:
+        asset.unlink()
+    for args in (["--dry-run"], []):
+        error = run(
+            PY, "-I", "-B", isolated, "--target", root, "--upgrade", *args, fail=True
+        )
+        assert str(asset) in error and snapshot(root) == original
+clean = WORK / "no-history"
+clean.mkdir()
+(clean / "README.md").write_text("existing")
+run(PY, "-I", "-B", isolated, "--target", clean)
+first = snapshot(clean)
+(clean / "plan/tools/session.py").unlink()
+run(PY, "-I", "-B", isolated, "--target", clean, "--repair")
+assert snapshot(clean) == first
+offline = WORK / "offline"
+run(PY, "-I", "-B", isolated, "--target", offline, "--export")
+run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=offline)
 
 for case in ("before", "after", "parallel", "permission", "parent"):
     root = fixture(case)
@@ -213,5 +267,7 @@ save(
         "permission",
         "parent swap",
         "resume partial init",
+        "unsupported source and invalid identifiers",
+        "missing or corrupt asset, independent source, init, repair, export",
     ],
 )

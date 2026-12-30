@@ -23,6 +23,17 @@ def git_paths(root, *args):
 def check_git(root):
     disk = install.check_tree(root)
     files = git_paths(root, "ls-files", "--cached", "--others", "--exclude-standard")
+    # Unstaged removals remain in ls-files until the maintainer stages them.
+    # Only accept paths removed from the reviewed distribution in the same diff.
+    deleted = git_paths(root, "ls-files", "--deleted")
+    if deleted:
+        prior = subprocess.check_output(
+            ["git", "-C", root, "show", ":distribution.txt"], text=True
+        )
+        retired = set(prior.splitlines()) - disk
+        if not deleted <= retired or any(os.path.lexists(root / n) for n in deleted):
+            raise ValueError("未同步撤销分发的 Git 路径")
+        files -= deleted
     if files != disk:
         raise ValueError(f"Git 与磁盘不一致 {min(files ^ disk)}")
     staged = git_paths(root, "diff", "--cached", "--name-only", "--no-renames")
@@ -115,6 +126,43 @@ class DistributionTests(unittest.TestCase):
             check_git(self.repo)
         ignore.write_text(original)
         check_git(self.repo)
+
+    def test_migration_integrity(self):
+        folder = self.kit / "assets/migrations"
+        old = folder / "0.5.0.json"
+        content = old.read_bytes()
+        old.unlink()
+        self.denied("缺少分发文件")
+        old.write_bytes((folder / "0.5.1.json").read_bytes())
+        self.denied("迁移摘要不匹配")
+        old.write_bytes(content.replace(b"31502fd4", b"11111111"))
+        self.denied("迁移摘要不匹配")
+        old.write_bytes(content)
+        extra = folder / "0.5.99.json"
+        extra.write_bytes(content)
+        self.denied("未登记文件")
+        manifest = self.repo / "distribution.txt"
+        paths = manifest.read_text().splitlines() + [
+            extra.relative_to(self.repo).as_posix()
+        ]
+        manifest.write_text("\n".join(sorted(paths)) + "\n")
+        self.denied("迁移资产与登记不一致")
+
+    def test_window(self):
+        sample = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from init_workspace import supported, MIGRATIONS
+assert set(MIGRATIONS) == {"0.5.0", "0.5.1"}
+pins = set(MIGRATIONS) | {"0.4.0","0.6.0","0.6.2","0.6.10","0.6.12","0.6.02"}
+def allowed(v):
+    return supported(v, "0.6.10", (0,5), pins)
+assert all(allowed(v) for v in ("0.5.1","0.6.0","0.6.2"))
+assert not any(allowed(v) for v in ("0.4.0","0.5.99","0.6.10","0.6.12","0.6.02"))
+assert supported("0.6.2","1.0.0",(0,6),pins)
+assert not supported("0.5.1","1.0.0",(0,6),pins)
+"""
+        self.invoke("-I", "-c", sample, self.kit / "scripts")
 
     def test_fail_before_install(self):
         for path in (

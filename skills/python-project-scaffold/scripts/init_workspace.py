@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,10 +18,37 @@ import workspace as ws  # noqa: E402
 
 MARKER = "plan/WORKSPACE_VERSION"
 MUTABLE = ("plan/README.md", "plan/docs/engineering.md")
-PREVIOUS = {
-    version: ws.parse(ws.regular(BASE / f"assets/legacy-{version}.json"))
-    for version in ("0.4.0", "0.5.0", "0.5.1")
+# Reviewed releases only. The installer verifies the same literal without importing it.
+MIGRATIONS = {
+    "0.5.0": "c9f5a3eb095dfdf5fce54e4e8bd0d8216669609473a618169abdf40d4cc54fa1",
+    "0.5.1": "e8bea0cc570dd40306c71717d19dc2f0af0f3cac2f0ea7b38b99cb7429192e53",
 }
+
+
+def supported(release, current, previous, pins):
+    """Previous means the previous published series, even across a major release."""
+    if release not in pins or not re.fullmatch(
+        r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", release
+    ):
+        return False
+    source = tuple(map(int, release.split(".")))
+    target = tuple(map(int, current.split(".")))
+    return source < target and source[:2] in (previous, target[:2])
+
+
+def trusted_release(release, current):
+    if not supported(release, current, (0, 5), MIGRATIONS):
+        raise ValueError(f"unsupported workspace {release}, use a matching earlier kit")
+    checksum = MIGRATIONS[release]
+    path = BASE / "assets/migrations" / f"{release}.json"
+    raw = ws.regular(path)
+    if path.stat().st_nlink != 1 or digest(raw) != checksum:
+        raise ValueError(f"untrusted migration asset: {path}")
+    data = ws.parse(raw)
+    ws.validate(data)
+    if data["workspace_version"] != release or ws.OPTION not in data["capabilities"]:
+        raise ValueError(f"inconsistent migration asset: {path}")
+    return data
 
 
 def restore(args):
@@ -118,18 +146,16 @@ def execute(root, args):
         ws.validate(old)
         caps = old["capabilities"]
         if old["workspace_version"] != version:
-            prior_release = PREVIOUS.get(old["workspace_version"])
-            if prior_release is None:
-                raise ValueError("unknown workspace version")
-            expected = dict(
-                prior_release, capabilities=caps, files=prior_release["files"].copy()
-            )
+            if not args.upgrade:
+                raise ValueError(
+                    "use --upgrade with a trusted source or a matching kit"
+                )
+            expected = trusted_release(old["workspace_version"], version)
+            expected["capabilities"] = caps
             if ws.OPTION not in caps:
                 expected["files"].pop(ws.INSPECT)
-            if not args.upgrade or old != expected:
-                raise ValueError(
-                    "need --upgrade and a trusted 0.4.0, 0.5.0 or 0.5.1 manifest"
-                )
+            if old != expected:
+                raise ValueError("manifest differs from trusted migration source")
             migrating = True
     elif args.repair or args.upgrade or marker is not None or journal is not None:
         raise ValueError("missing manifest, restore a trusted backup")

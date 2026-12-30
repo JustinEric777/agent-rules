@@ -55,6 +55,8 @@ python3 -I -B plan/tools/session.py list
 
 ## 新建 Python 执行入口
 
+用 scaffold 创建新项目时，Agent 会先确认 Codex 模型与推理强度，可选择继承用户设置。详见[新项目说明](docs/engineering-workspace-rules.md#新建-python-项目)。直接运行脚本保持非交互。
+
 在空项目根目录按[执行入口](skills/python-project-scaffold/references/entrypoints.md)选择组合。下面是纯 FastAPI 示例。先核对预览，再执行第二条 Python 命令。
 
 ```bash
@@ -96,6 +98,6 @@ python3 -I -B -m unittest discover -s tests -v
 
 测试使用临时 HOME，覆盖安装、幂等、更新、冲突、互斥、故障回退与断开来源后的空白工作区。可选 pytest 默认只发现根 tests。变更模板时根据 [scaffold](skills/python-project-scaffold/SKILL.md) 选择专项测试。提交前检查文件范围、敏感信息和第三方授权，变更受管文件时同步版本、迁移和回退。维护约定见 [AGENTS.md](AGENTS.md)。
 
-0.4.0、0.5.0、0.5.1 支持直接预演升级。先在独立副本核实受管摘要、原有能力和本地定制。启用入口依赖限制前核实真实导入路径。
+普通实施请求按交付目标主动维护任务和检查点，显式续接，纯分析不写入。当前仅支持从 0.5.0、0.5.1 直接升级。0.4.0 及更早来源先按[支持窗口](skills/python-project-scaffold/references/workspace.md)核实历史工具。先在独立副本核实受管摘要、原有能力和本地定制。启用入口依赖限制前核实真实导入路径。
 
 [资源生命周期](skills/python-project-scaffold/references/resource-lifecycle.md) · [公开契约与历史迁移](skills/python-project-scaffold/references/contracts-and-migrations.md) · [定向验证](skills/python-project-scaffold/references/verification.md)

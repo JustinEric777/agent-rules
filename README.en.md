@@ -55,6 +55,8 @@ For an existing workspace, start with `python3 -I -B plan/tools/workspace.py sta
 
 ## Python entry points
 
+For new projects, the scaffold agent asks which Codex model and reasoning effort to use before writing files. You can inherit your user settings. See the [new project guide](docs/engineering-workspace-rules.md#新建-python-项目). The scripts remain non-interactive.
+
 Choose the [entry points](skills/python-project-scaffold/references/entrypoints.md) in an empty project root. This example creates a FastAPI-only service. Review the preview before running the second Python command.
 
 ```bash
@@ -96,6 +98,6 @@ python3 -I -B -m unittest discover -s tests -v
 
 Tests use a temporary HOME for installs, repeat runs, updates, conflicts, locking, rollback and detached workspaces. Optional pytest discovery defaults to the root tests directory. Select focused [scaffold tests](skills/python-project-scaffold/SKILL.md) when changing templates. Review the file list, sensitive content and third-party terms before committing. Include versioning, migration and rollback for managed changes. See [AGENTS.md](AGENTS.md).
 
-Preview direct upgrades from 0.4.0, 0.5.0 or 0.5.1 on a private copy. Check managed digests, capabilities and local edits. Map actual imports before enabling entrypoint restrictions.
+Agents maintain tasks and checkpoints by delivery goal, even without an explicit planning request. Resume explicitly. Analysis alone makes no changes. Preview direct upgrades only from 0.5.0 or 0.5.1 on a private copy. For 0.4.0 or earlier, verify a historical kit using the [support window](skills/python-project-scaffold/references/workspace.md). Check managed digests, capabilities and local edits. Map actual imports before enabling entrypoint restrictions.
 
 [Resource lifecycle](skills/python-project-scaffold/references/resource-lifecycle.md) · [Contracts and migrations](skills/python-project-scaffold/references/contracts-and-migrations.md) · [Verification](skills/python-project-scaffold/references/verification.md)

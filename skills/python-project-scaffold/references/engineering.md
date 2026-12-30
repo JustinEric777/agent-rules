@@ -17,3 +17,5 @@
 纯 HTTP 可省略 cli，前台启动仅在 fastapi 组合添加 server。详见[执行入口](entrypoints.md)。
 
 按改动查阅[资源与失败](resource-lifecycle.md)、[公开契约与历史](contracts-and-migrations.md)、[验证与留存](verification.md)。只有独立验收、授权或回退边界才拆任务，能力页只保留长期决定。
+
+协作规则随新项目根 AGENTS.md 交付。审查普通需求能否按目标判级、保持唯一检查点并在交付前核对实际差异。只读会话与无有效变化不产生任务写入。工作区版本与可信迁移见[本地工作区](workspace.md)。

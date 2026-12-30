@@ -1,6 +1,7 @@
 """Install user skills by default or selected optional skills into a project."""
 
 import argparse
+import ast
 import fcntl
 import hashlib
 import json
@@ -162,6 +163,37 @@ def check_cache(folder, root):
                 check_contents(name, item.read_bytes())
 
 
+def check_migrations(kit):
+    """Read the generator’s literal pins as data, never run candidate code."""
+    tree = ast.parse(regular(kit / "scripts/init_workspace.py"))
+    registries = [
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "MIGRATIONS" for t in node.targets)
+    ]
+    ensure(len(registries) == 1 and isinstance(registries[0], ast.Dict), "迁移登记异常")
+    pins = ast.literal_eval(registries[0])
+    ensure(len(pins) == len(registries[0].keys), "重复的迁移版本")
+    folder = kit / "assets/migrations"
+    ensure(
+        {p.name for p in folder.iterdir()} == {f"{v}.json" for v in pins},
+        "迁移资产与登记不一致",
+    )
+    for version, sha in pins.items():
+        ensure(
+            isinstance(version, str)
+            and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version),
+            "无效迁移版本",
+        )
+        path = folder / f"{version}.json"
+        data = regular(path)
+        ensure(hashlib.sha256(data).hexdigest() == sha, f"迁移摘要不匹配 {path}")
+        ensure(
+            json.loads(data)["workspace_version"] == version, f"迁移版本不匹配 {path}"
+        )
+
+
 def check_tree(root, *, scope=None):
     """Walk the disk independently of Git ignores, without following links."""
     directory(root)
@@ -197,6 +229,8 @@ def check_tree(root, *, scope=None):
     missing = expected - found
     if missing:
         raise ValueError(f"缺少分发文件 {min(missing)}")
+    if scope in (None, "skills"):
+        check_migrations(root / "skills" / SKILLS[0])
     return found
 
 

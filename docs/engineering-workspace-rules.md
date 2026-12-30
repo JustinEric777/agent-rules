@@ -59,6 +59,14 @@
 
 检查点应写明目标、有效决定及理由、已完成事项、证据适用的候选与输入、未验范围、阻塞和下一步。保留一处。结项时将有长期价值的新任务归入 `plan/archive/<年份>/` 并修正内外链接。被外部引用的旧记录保留原位。索引达到 6144 字节先精简结项细节，上限 8192 字节。
 
+### 未点名 Plan 的日常任务
+
+用户请求实施时按上表主动维护。只分析、只给建议或禁止写入时不修改文件。只规划限用户约定的输出，明确不建页时不创建。没有工作区沿用目标仓库约定，不擅自安装。小修发现需迁移持久化数据时先提升为 T3，列停止、授权和可恢复来源，再继续允许的步骤。
+
+例如用户要求“批量导出失败可重试，成功项不重复执行”。跨入口共享流程属于 T2，按目标和验收条件复用或建立 batch-export 任务，先写原页再登记。补充“主动取消不能重试”时在该页修订原决定，更新受影响的工作流说明和测试。暂停时写清阶段、候选、已验与未验、阻塞、下一步。若在等外部输入，列解除条件，索引只保留等待区一处。明确续接时核实真实输入与原候选，必要验收完成后归档原页，修正历史索引及能力引用。独立新目标引用既有决定，不重开已完成记录。
+
+阶段变化、暂停和答复前比对实现、证据、检查点和受影响的产品文档，只更新有有效变化的部分。候选已变时旧成功仅作基线。未验、失败、枚举、跳过和复用分别说明。无把握合并并行编辑时停写，报告未保存内容、已完成范围和恢复步骤。客户端突然中断可能丢失最近进度。文档依靠 Agent 执行规则维护，脚本只读，不监听文件或对话。
+
 ### 换会话时如何恢复背景
 
 工作区采用显式续接，没有自动注入 Hook。使用交互式 Codex CLI 时，只有能单独识别并验证 `/new` 才考虑自动化。普通启动、恢复、清屏、压缩、分叉和其他客户端都不触发。历史记录不授予操作权限。
@@ -150,6 +158,8 @@ python3 -I -B install.py --project /path/to/project --skill ai-model-inference -
 ## 4. 新建项目与存量迁移
 
 ### 新建 Python 项目
+
+首次用 [scaffold](../skills/python-project-scaffold/SKILL.md) 建新项目，Agent 会在首次写入前询问 Codex 模型和推理强度（COT 级别）。可以直接回复“采用推荐值”“沿用我的用户配置”或“自定义为模型名和强度”。选择项目配置时，生成骨架后再写本地 `.codex/config.toml` 并回读。选择继承时不生成该文件。已在需求中明确选择就不重复问。仅接入 Plan、已有项目和只预演不触发。下方手动脚本不提问，也不会设置模型。
 
 在目标空仓启动 Codex，按自己的需求替换项目名、首条业务链和验收条件。
 
@@ -314,5 +324,5 @@ python3 -I -B -m unittest discover -s tests -v
 1. 从同版 scaffold 和 alignment 开始。先按[资源生命周期](../skills/python-project-scaffold/references/resource-lifecycle.md)、[公开契约与历史](../skills/python-project-scaffold/references/contracts-and-migrations.md)、[定向验证](../skills/python-project-scaffold/references/verification.md)标出本次真正改变的边界。更换设备、运行库或数据库需独立确认。降级环境只能证明自身。
 2. 只读盘点先查实际包、模块职责、领域、入口闭包和跳过目录。按[依赖配置](../skills/python-project-scaffold/references/module-boundaries.md)设置可选 entry_forbidden。未配置与硬错误均不能报通过。现有严格检查和产品快照保留。
 3. 相同目标和验收条件沿用一页。首次整体迁移可叫 project-alignment。独立的设备、历史回放或交付目标按授权和回退边界拆分。父页保留依赖和必要验收。唯一检查点链接真实阶段，等待项写解除条件。原页超过 500 行评估拆分，不自动截断。并行编辑先重读。无历史先核实代码，歧义先列候选，明确续接再读原页。
-4. 0.4.0、0.5.0、0.5.1 可直接升级，较早版本依[可信旧版路径](../skills/python-project-scaffold/references/workspace.md)。按项目备份清单和全部受管原件，在独立副本确认 status、upgrade --dry-run、upgrade、check 和第二次预演，比较项目根与 plan 的 Ruff 设置和结果。保持原能力集，无需增加嵌套格式配置。缺件先用匹配旧源补缺。冲突不覆盖，日志未清先用相同来源恢复，回退前比对写后摘要。安装不升级项目。
+4. 仅已登记的 0.5.0、0.5.1 可直接升级至当前 0.6.0，较早版本依[可信旧版路径](../skills/python-project-scaffold/references/workspace.md)。按项目备份清单和全部受管原件，在独立副本确认 status、upgrade --dry-run、upgrade、check 和第二次预演，比较项目根与 plan 的 Ruff 设置和结果。保持原能力集，无需增加嵌套格式配置。缺件先用匹配旧源补缺。冲突不覆盖，日志未清先用相同来源恢复，回退前比对写后摘要。安装不升级项目。
 5. 规则仓维护者从根运行 `python3 -I -B -m unittest discover -s tests -v`。按影响从 scaffold 目录选择 `python -B tests/check.py workspace`、`python -B tests/boundaries.py`、`python -B tests/upgrade.py /已核验带依赖门禁的旧版空白根`。每个来源单列，两种能力都须测试。不要从真实工程复制任务、收据或数据作为分发夹具。

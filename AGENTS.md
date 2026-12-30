@@ -15,3 +15,5 @@
 入口变更先读[执行入口](skills/python-project-scaffold/references/entrypoints.md)。按[手册](docs/engineering-workspace-rules.md)验证生成和存量审计，保护既有命令、部署与业务结果。涉及安装实际更新时完整解析 stdout，并单独校验 stderr 和回退原件。
 
 0.6.0 变更以 scaffold 的 references/ 下资源、契约和验证规范为唯一来源。受管修改要验证已支持清单、两种能力集、根与局部格式、用户编辑、异常恢复及离线运行。按交付拆分任务。保留硬错误，未经授权不切换安装或升级项目。
+
+发布迁移资产前按 scaffold 的 references/workspace.md 核实上一发行系列和当前较早补丁。先保留可信的完整旧工具，再同步精确登记、分发清单与拒绝测试。模板改动须验证未点名计划的普通需求，规则更新不自动改写已接入项目。

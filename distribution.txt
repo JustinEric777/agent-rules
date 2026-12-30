@@ -45,11 +45,8 @@ skills/python-project-alignment/scripts/audit.py
 skills/python-project-alignment/tests/alignment.py
 skills/python-project-scaffold/SKILL.md
 skills/python-project-scaffold/assets/VERSION
-skills/python-project-scaffold/assets/legacy-0.2.0.json
-skills/python-project-scaffold/assets/legacy-0.3.0.json
-skills/python-project-scaffold/assets/legacy-0.4.0.json
-skills/python-project-scaffold/assets/legacy-0.5.0.json
-skills/python-project-scaffold/assets/legacy-0.5.1.json
+skills/python-project-scaffold/assets/migrations/0.5.0.json
+skills/python-project-scaffold/assets/migrations/0.5.1.json
 skills/python-project-scaffold/assets/project/agents.md
 skills/python-project-scaffold/assets/project/command.py.in
 skills/python-project-scaffold/assets/project/editorconfig
