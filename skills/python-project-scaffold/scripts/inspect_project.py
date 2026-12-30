@@ -6,6 +6,7 @@ import json
 import os
 import re
 import tomllib
+from collections import deque
 from graphlib import CycleError, TopologicalSorter
 from importlib.util import resolve_name
 from pathlib import Path
@@ -40,9 +41,9 @@ def sources(root, include, exclude, skipped=None):
             "node_modules",
         } or any(rel.is_relative_to(x) for x in exclude):
             return False
-        return d not in SKIP or any(
-            rel.is_relative_to(x) or x.is_relative_to(rel) for x in include
-        )
+        if d not in SKIP:
+            return True
+        return any(rel.is_relative_to(x) or x.is_relative_to(rel) for x in include)
 
     for directory, dirs, files in os.walk(root, followlinks=False):
         original = set(dirs)
@@ -56,10 +57,9 @@ def sources(root, include, exclude, skipped=None):
             and not (Path(directory) / d / "pyvenv.cfg").exists()
         )
         if skipped is not None:
-            skipped.extend(
-                str((Path(directory) / d).relative_to(root))
-                for d in sorted(original - set(dirs))
-            )
+            folder = Path(directory)
+            omitted = sorted(original - set(dirs))
+            skipped.extend(str((folder / d).relative_to(root)) for d in omitted)
         for name in sorted(files):
             path = Path(directory) / name
             if (
@@ -154,12 +154,9 @@ def style(root, project):
     external = [n for n in ("ruff.toml", ".ruff.toml") if (root / n).is_file()]
     if external or "extend" in settings:
         flags.append("check effective override")
+    keys = ("target-version", "line-length")
     return dict(
-        ruff={
-            key: settings[key]
-            for key in ("target-version", "line-length")
-            if key in settings
-        },
+        ruff={key: settings[key] for key in keys if key in settings},
         editor=editor.is_file(),
         other=external,
         review=flags,
@@ -201,18 +198,69 @@ def explicit_write(call, op):
     return False
 
 
+def restricted_paths(policy, targets, modules, errors):
+    """Find one shortest static import path per forbidden prefix and entry."""
+    if not isinstance(policy, dict):
+        raise ValueError("invalid entry_forbidden")
+    for entry, limits in policy.items():
+        if entry not in modules or not entry or not strings(limits) or not limits:
+            errors.append(f"invalid entry_forbidden for {entry}")
+            continue
+        if any(not all(k.isidentifier() for k in x.split(".")) for x in limits):
+            errors.append(f"invalid forbidden prefix for {entry}")
+            continue
+        pending = deque([(entry, ())])
+        visited = set()
+        remaining = set(limits)
+        while pending and remaining:
+            current, chain = pending.popleft()
+            if current in visited:
+                continue
+            visited.add(current)
+            for target, location in targets[current]:
+                route = (*chain, location)
+                for limit in sorted(remaining):
+                    if scope(target, limit):
+                        path = " | ".join(route)
+                        errors.append(f"entry {entry} reaches {limit}: {path}")
+                        remaining.remove(limit)
+                if target in modules and target not in visited:
+                    pending.append((target, route))
+
+
+def cycle_path(graph, origins):
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as exc:
+        start = exc.args[1][0]
+        queue = deque([start])
+        previous = {start: None}
+        while queue:
+            node = queue.popleft()
+            for target in sorted(graph[node]):
+                if target == start:
+                    route = [origins[node, start]]
+                    while node != start:
+                        parent = previous[node]
+                        route.append(origins[parent, node])
+                        node = parent
+                    return " | ".join(reversed(route))
+                if target not in previous:
+                    previous[target] = node
+                    queue.append(target)
+    return None
+
+
 def inspect(root):
     if not root.is_dir() or root.absolute() != root.resolve() or ".." in root.parts:
         raise ValueError("unsafe target")
     cfg = root / "pyproject.toml"
     if cfg.is_symlink():
         raise ValueError("unsafe project config")
-    project = (
-        tomllib.loads(cfg.read_text()) if cfg.is_file() and not cfg.is_symlink() else {}
-    )
+    project = tomllib.loads(cfg.read_text()) if cfg.is_file() else {}
     tool = project.get("tool", {})
     rules = tool.get("engineering", {})
-    allowed = rules.get("allowed")
+    allowed = rules.get("allowed", {})
     base = root / rules.get("root", "src" if (root / "src").is_dir() else ".")
     if (
         not base.is_dir()
@@ -235,15 +283,14 @@ def inspect(root):
             prefix = base.name
     modules = {}
 
+    def invalid_path(x):
+        if not isinstance(x, str) or not x:
+            return True
+        return Path(x).is_absolute() or ".." in Path(x).parts
+
     def paths(key):
         values = rules.get(key, [])
-        if not isinstance(values, list) or any(
-            not isinstance(x, str)
-            or not x
-            or Path(x).is_absolute()
-            or ".." in Path(x).parts
-            for x in values
-        ):
+        if not isinstance(values, list) or any(map(invalid_path, values)):
             raise ValueError(f"invalid {key}")
         return [Path(x) for x in values]
 
@@ -257,13 +304,9 @@ def inspect(root):
     configured = bool(allowed and rules.get("modules"))
     registry = rules.get("modules", {})
     public = rules.get("public", [])
-    if (
-        not isinstance(registry, dict)
-        or not isinstance(allowed or {}, dict)
-        or not strings(public)
-    ):
+    mappings = isinstance(registry, dict) and isinstance(allowed, dict)
+    if not mappings or not strings(public):
         raise ValueError("invalid modules, allowed or public")
-    allowed = allowed or {}
     if not all(isinstance(v, str) for v in registry.values()) or not all(
         strings(v) for v in allowed.values()
     ):
@@ -288,11 +331,12 @@ def inspect(root):
         "package",
         "include",
         "exclude",
+        "entry_forbidden",
     }:
         errors.append("unknown engineering settings")
     if prefix and (
         not all(k.isidentifier() for k in prefix.split("."))
-        or not base.parts[-len(prefix.split(".")) :] == tuple(prefix.split("."))
+        or base.parts[-len(prefix.split(".")) :] != tuple(prefix.split("."))
     ):
         errors.append("invalid package prefix")
     if prefix and base not in {
@@ -319,9 +363,8 @@ def inspect(root):
         r = roles[k]
         if not any(owner(m) == k for m in modules):
             errors.append(f"empty owner {k}")
-        if not all(x.isidentifier() for x in k.split(".")) or not any(
-            scope(m, k) for m in modules
-        ):
+        valid = all(x.isidentifier() for x in k.split("."))
+        if not valid or not any(scope(m, k) for m in modules):
             errors.append(f"unknown module {k}")
         if (
             r not in POLICY
@@ -350,6 +393,11 @@ def inspect(root):
     review = []
     callers = {m: set() for m in modules}
     origins = {}
+    owner_sources = {}
+    domain_sources = {}
+    package_edges = {k: set() for k in top}
+    package_sources = {}
+    targets = {k: [] for k in modules}
     entries = []
     for m, path in modules.items():
         src = owner(m)
@@ -382,9 +430,8 @@ def inspect(root):
                 }:
                     writes.append(f"{file}:{n.lineno} {op} ({src})")
                     if explicit_write(n, op) and r not in {"db", "store"}:
-                        errors.append(
-                            f"{file}:{n.lineno} direct write {op} outside adapter"
-                        )
+                        message = f"direct write {op} outside adapter"
+                        errors.append(f"{file}:{n.lineno} {message}")
                 if op in {"import_module", "__import__"}:
                     review.append(f"{file}:{n.lineno} dynamic import")
         for node in tree.body:
@@ -393,6 +440,14 @@ def inspect(root):
             ):
                 entries.append(f"{file}:{node.lineno} {node.name}")
         package = m if path.name == "__init__.py" else m.rpartition(".")[0]
+        # Importing a child also executes its parent package initializers.
+        parent = m.rpartition(".")[0]
+        while parent:
+            if parent in modules:
+                targets[m].append((parent, f"{file} loads {parent}"))
+            parent = parent.rpartition(".")[0]
+        protocols = ("api.request", "api.response", "api.middleware")
+        protocol = any(scope(m, section) for section in protocols)
         for line, target in imports(tree, ".".join(filter(None, [prefix, package]))):
             location = f"{file}:{line} -> {target}"
             if target.startswith("!"):
@@ -409,11 +464,13 @@ def inspect(root):
                 "typer",
             } and r in {"workflow", "domain", "schemas", "utils"}:
                 errors.append(location + " framework in core")
+            local = target.removeprefix(prefix + ".") if prefix else target
+            targets[m].append((local, location))
             if prefix and not scope(target, prefix):
                 if target.partition(".")[0] in top:
                     errors.append(location + " missing package prefix")
                 continue
-            raw = target.removeprefix(prefix + ".") if prefix else target
+            raw = local
             if raw.partition(".")[0] not in top:
                 if prefix or raw.partition(".")[0] in registry.keys() | POLICY.keys():
                     errors.append(location + " unknown local module")
@@ -424,6 +481,12 @@ def inspect(root):
             if not t:
                 errors.append(location + " unknown local module")
                 continue
+            if t != raw:
+                targets[m].append((t, location))
+            left, right = m.partition(".")[0], t.partition(".")[0]
+            if left and right and left != right:
+                package_edges[left].add(right)
+                package_sources[left, right] = location
             dst = owner(t)
             if t != m:
                 edges[m].add(t)
@@ -431,10 +494,9 @@ def inspect(root):
                 origins[m, t] = location
             if src != dst:
                 layers[src].add(dst)
-                origins[src, dst] = location
-                if dst not in allowed.get(src, []) or roles.get(dst) not in POLICY.get(
-                    r, set()
-                ):
+                owner_sources[src, dst] = location
+                permitted = POLICY.get(r, set())
+                if dst not in allowed.get(src, []) or roles.get(dst) not in permitted:
                     errors.append(f"{location} forbidden dependency {src} -> {dst}")
                 if any(k.startswith("_") or k == "*" for k in raw.split(".")):
                     errors.append(location + " private or wildcard import")
@@ -444,29 +506,25 @@ def inspect(root):
                     if r == "domain":
                         a, b = registry[src], registry[dst]
                         contexts[a].add(b)
-                        origins[a, b] = location
-            if any(
-                scope(m, section)
-                for section in ("api.request", "api.response", "api.middleware")
-            ) and roles.get(dst) in {"workflow", "bootstrap"}:
+                        domain_sources[a, b] = location
+            if protocol and roles.get(dst) in {"workflow", "bootstrap"}:
                 errors.append(location + " protocol cannot run a use case")
             if scope(m, "api.handler") and roles.get(dst) == "bootstrap":
                 errors.append(location + " handler must receive dependencies")
-            if any(
-                scope(m, section)
-                for section in ("api.request", "api.response", "api.middleware")
-            ) and scope(raw, "api.handler"):
+            if protocol and scope(raw, "api.handler"):
                 errors.append(location + " protocol depends on handler")
-    for label, graph in [("file", edges), ("package", layers), ("context", contexts)]:
-        try:
-            TopologicalSorter(graph).prepare()
-        except CycleError as exc:
-            cycle = exc.args[1]
-            errors.append(
-                label
-                + " cycle: "
-                + " | ".join(origins[a, b] for a, b in zip(cycle[1:], cycle))
-            )
+    restricted_paths(rules.get("entry_forbidden", {}), targets, modules, errors)
+    graphs = {
+        "file": (edges, origins),
+        "package": (package_edges, package_sources),
+        "owner": (layers, owner_sources),
+        "context": (contexts, domain_sources),
+    }
+    cycles = {}
+    for label, (graph, sources_by_edge) in graphs.items():
+        if path_info := cycle_path(graph, sources_by_edge):
+            cycles[label] = path_info
+            errors.append(f"{label} cycle: {path_info}")
     if not modules:
         errors.append("no Python modules")
     return dict(
@@ -493,6 +551,7 @@ def inspect(root):
         ],
         excluded=[str(x) for x in excluded],
         skipped=skipped,
+        cycles=cycles,
         errors=errors,
     )
 
@@ -506,7 +565,7 @@ if __name__ == "__main__":
         result = inspect(args.target)
     except (ValueError, OSError, TypeError, AttributeError, SyntaxError) as err:
         print(json.dumps(dict(configured=False, errors=[str(err)])))
-        raise SystemExit(2)
+        raise SystemExit(2) from err
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if args.check and (not result["configured"] or result["errors"]):
         raise SystemExit(1)

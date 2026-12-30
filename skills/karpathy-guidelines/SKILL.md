@@ -76,3 +76,5 @@ For multi-step tasks, state a brief plan:
 ```
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
+When separating work, keep a single acceptance condition per deliverable. Reuse an existing test or written rule when it already covers that condition. Leave unrelated cleanup outside the change.

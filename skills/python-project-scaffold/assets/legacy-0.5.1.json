@@ -1,0 +1,25 @@
+{
+  "capabilities": [
+    "plan",
+    "session",
+    "dependency-check"
+  ],
+  "files": {
+    "plan/templates/archive.md": "31502fd43b425fe4ba76d9629fb21973568a3533f809c24ffc21c0967ba7ca76",
+    "plan/templates/area.md": "076f234fdf8e504a2df49fb70a09e5e134dbc523fce9a77c9c5f9cf7eae5959b",
+    "plan/templates/task.md": "fbdfe4788c6d77068d16d9a768c40dbf8fa3fe61b7a42a58311a1c98951f500c",
+    "plan/tests/test_plan.py": "56d9809e7454ee6eb1449a8f62d00bdcde567e5098fc6ca4866a84e4543cbe94",
+    "plan/tests/test_session.py": "19a561cbe3c7830a3f04d7dfbc9f047b1cabcb059a5e6e6a31af5d68f43ad777",
+    "plan/tests/test_workspace.py": "adf89a8d163c6f6d28665e0404fd439f60ae5df80c40298720b6d520d93365d6",
+    "plan/tools/check.py": "db721fdf30c0621fdb0ff45a8b690cba0a9399047915e89261b44c6079c9e322",
+    "plan/tools/inspect_project.py": "b3dc0390ac0bbc48964426b9787399f0ab24e351a3daa19f275cfc72a4df0705",
+    "plan/tools/session.py": "61f584e09d34d59e20a16770d356594e44b7050838b410fa3287de37a0c475e1",
+    "plan/tools/workspace.py": "55e82fde80550702d2a9e66a8d8f02fc2a8fb77fd750925e1ed6e21c11481b06",
+    "plan/verification/README.md": "07b311cdfaa6bea98a31c435991d757bfddde612820fb1f8eb35cf6466b3ca7a"
+  },
+  "schema_version": 1,
+  "source": {
+    "skill": "python-project-scaffold"
+  },
+  "workspace_version": "0.5.1"
+}

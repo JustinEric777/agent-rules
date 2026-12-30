@@ -18,20 +18,16 @@ def root(tmp_path):
     (p / "tools").mkdir(parents=True)
     for name in ("check.py", "session.py"):
         shutil.copyfile(PLAN / "tools" / name, p / "tools" / name)
-    (p / "workspace.json").write_text(
-        json.dumps(dict(schema_version=1, workspace_version="0.5.0"))
-    )
+    info = dict(schema_version=1, workspace_version="0.6.0")
+    (p / "workspace.json").write_text(json.dumps(info))
     (p / "README.md").write_text("# 当前任务\n")
     return tmp_path
 
 
 def invoke(root, *args, fail=False):
     def state():
-        return {
-            p: p.read_bytes()
-            for p in root.rglob("*")
-            if p.is_file() and not p.is_symlink()
-        }
+        paths = (p for p in root.rglob("*") if not p.is_symlink())
+        return {p: p.read_bytes() for p in paths if p.is_file()}
 
     before = state()
     proc = subprocess.run(
@@ -117,7 +113,7 @@ def test_malformed(root):
     ]:
         path.write_text(TEMPLATE + tail)
         invoke(root, fail=True)
-    path.write_text(TEMPLATE.replace("状态与阶段", "状态 已关闭"))
+    path.write_text(TEMPLATE.replace("状态　进行中", "状态 已关闭"))
     invoke(root, fail=True)
     path.write_text(TEMPLATE + "[证据](result.json)")
     (path.parent / "result.json").write_text("{")
@@ -135,8 +131,9 @@ def test_active_waiting_and_archive(root):
     (plan / "active").mkdir()
     first = plan / "active/one.md"
     later = plan / "active/two.md"
-    first.write_text(TEMPLATE.replace("状态与阶段", "执行中，唯一入口"))
-    later.write_text(TEMPLATE.replace("状态与阶段", "等待用户路径"))
+    first.write_text(TEMPLATE.replace("状态　进行中", "执行中，唯一入口"))
+    waiting = "状态　待外部条件\n- 解除条件　等待用户路径"
+    later.write_text(TEMPLATE.replace("状态　进行中", waiting))
     a = "[一](active/one.md#当前续接检查点)"
     b = "[二](active/two.md#当前续接检查点)"
     index.write_text(f"## 活跃任务\n{a}\n## 待外部条件\n{b}\n")
@@ -160,3 +157,39 @@ def test_active_waiting_and_archive(root):
     invoke(root)
     index.unlink()
     invoke(root, "list", fail=True)
+
+
+def test_current_evidence_and_waiting(root):
+    folder = root / "plan"
+    (folder / "README.md").write_text("## 待外部条件\n[x](active/demo.md)")
+    page = folder / "active/demo.md"
+    page.parent.mkdir()
+    current = folder / "verification/reports/current"
+    for label in ("one", "two"):
+        dest = current / label / "result.json"
+        dest.parent.mkdir(parents=True)
+        data = dict(status="passed", candidate="abc", scenario="sample")
+        dest.write_text(json.dumps(data))
+    body = (
+        "## 当前续接检查点\n- 状态　待外部条件\n- 候选摘要　abc\n"
+        "- [阶段](#验证)\n- [证据](../verification/reports/current/one/result.json)\n"
+        "- [重复](../verification/reports/current/two/result.json)\n## 验证\n"
+    )
+    expired = "/tmp/missing-rule-evidence-" + root.name
+    page.write_text(body.replace("## 验证", expired + "\n## 验证") + "\n" * 501)
+    notices = invoke(root)
+    for warning in ("解除条件", "重复当前场景", "评估拆分", "临时证据路径失效"):
+        assert warning in notices
+    for old, new, message in [
+        ("abc", "other", "候选不匹配"),
+        ("#验证", "#无此标题", "锚点不存在"),
+        ("待外部条件", "进行中", "与索引不一致"),
+    ]:
+        page.write_text(body.replace(old, new))
+        assert message in invoke(root, fail=True)
+    page.write_text(body.replace("- 状态", "- 解除条件　获得夹具\n- 状态"))
+    assert "请核对解除条件" not in invoke(root)
+    dest.write_text(json.dumps(dict(status="reused")))
+    assert "原始实测" in invoke(root)
+    dest.write_text(json.dumps(dict(status="passed", collected=0)))
+    assert "空收集" in invoke(root, fail=True)

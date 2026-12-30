@@ -42,11 +42,9 @@ def read(path, root=ROOT, limit=MAX_PAGE):
 def read_index(cwd, root=ROOT):
     try:
         current = cwd.resolve(strict=True)
-        if (
-            not cwd.is_absolute()
-            or not current.is_dir()
-            or not current.is_relative_to(root)
-        ):
+        if not cwd.is_absolute() or not current.is_dir():
+            return ""
+        if not current.is_relative_to(root):
             return ""
         while current != root:
             if os.path.lexists(current / ".git"):
@@ -97,10 +95,9 @@ def waiting_tasks(index):
         if re.match(r"^#{1,2} ", line):
             section = line.lstrip("# ").strip() == "待外部条件"
         row = line.strip()
+        is_waiting = section
         if row.startswith("|"):
             is_waiting = row.split("|")[1].strip() == "待外部条件"
-        else:
-            is_waiting = section
         for link in links(line):
             path = unquote(link.split("#")[0]).removeprefix("./")
             if path.startswith("active/"):
@@ -134,9 +131,8 @@ def main():
     p.add_argument("task", nargs="?")
     p.add_argument("--area")
     args = p.parse_args()
-    if (args.task and args.area) or (
-        args.action == "list" and (args.task or args.area)
-    ):
+    invalid_list = args.action == "list" and (args.task or args.area)
+    if (args.task and args.area) or invalid_list:
         p.error("使用 list、show [任务名] 或 show --area 能力名")
     index = read_index(Path.cwd())
     if not index:

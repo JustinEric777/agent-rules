@@ -12,6 +12,43 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import session as ws  # noqa: E402
 
 
+def anchor_id(heading):
+    title = heading.partition(" ")[2].lower()
+    return re.sub(r"[^\w -]", "", title).replace(" ", "-")
+
+
+def field(body, key):
+    match = re.search(rf"(?m)^- {key}[ \t　：:]+(.+)$", body)
+    return match[1].strip() if match else ""
+
+
+def check_receipt(dest, root, receipt, seen, candidate, warnings):
+    status = receipt.get("status") if isinstance(receipt, dict) else None
+    if not status:
+        raise ValueError("缺少收据状态")
+    name = str(dest.relative_to(root))
+    if status != "passed":
+        warnings.append(f"{name} 状态 {status}")
+    if "current" not in dest.parts or "reports" not in dest.parts:
+        return
+    scenario = receipt.get("scenario") or receipt.get("scene")
+    if isinstance(scenario, str) and scenario:
+        key = str(receipt.get("scope", "")), scenario
+        if seen.setdefault(key, dest) != dest:
+            warnings.append(f"{name} 重复当前场景 {scenario}")
+    actual = receipt.get("candidate")
+    if isinstance(actual, dict):
+        actual = actual.get("source_digest")
+    if candidate and not actual:
+        warnings.append(f"{name} 缺少候选，需复核")
+    elif candidate and actual != candidate:
+        raise ValueError("当前收据候选不匹配")
+    if status == "reused" and not receipt.get("evidence"):
+        warnings.append(f"{name} 缺少原始实测依据")
+    if status == "passed" and receipt.get("collected") == 0:
+        raise ValueError("空收集不能计为通过")
+
+
 def check(root):
     plan = root / "plan"
     errors = []
@@ -28,7 +65,9 @@ def check(root):
     if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
         errors.append("workspace_version 格式错误")
     tasks = ws.registry(index, "active")
-    ws.waiting_tasks(index)
+    waiting = ws.waiting_tasks(index)
+    seen = {}
+    checkpoints = {}
     areas = ws.registry(index, "areas")
     pages = {root / ws.INDEX_PATH: index}
     for folder, items in [("active", tasks), ("areas", areas)]:
@@ -46,14 +85,28 @@ def check(root):
                 pages[path] = text
                 if folder == "active":
                     current = ws.checkpoint(text)
+                    checkpoints[path] = current
+                    if len(text.splitlines()) > 500:
+                        warnings.append(f"{name} 超过 500 行，评估拆分独立交付")
+                    if name in waiting and not field(current, "解除条件"):
+                        warnings.append(f"{name} 请核对解除条件")
+                    if field(current, "状态") == "待外部条件" and name not in waiting:
+                        raise ValueError("等待状态与索引不一致")
+                    if name in waiting and field(current, "状态") == "进行中":
+                        raise ValueError("活跃状态与索引不一致")
+                    for ref in re.findall(r"/tmp/[\w./-]+", current):
+                        if ".." in Path(ref).parts or not Path(ref).exists():
+                            warnings.append(f"{name} 临时证据路径失效 {ref}")
                     if re.search(
-                        r"(?im)^[- *]*(?:状态|status)[* ：:]+(?:已关闭|已结项|closed)",
+                        r"(?im)^[- *]*(?:状态|status)[* 　：:]+(?:已关闭|已结项|closed)",
                         current,
                     ):
                         raise ValueError("已关闭仍在活跃列表")
             except (ValueError, OSError) as e:
                 errors.append(f"{name} {e}")
     for path, text in pages.items():
+        checkpoint = checkpoints.get(path, "")
+        references = set(ws.links(checkpoint))
         for link in ws.links(text):
             if link.startswith(("http://", "https://", "mailto:")):
                 continue
@@ -74,9 +127,7 @@ def check(root):
                     raise ValueError("任务未登记")
                 if anchor and dest.suffix == ".md":
                     headings = {
-                        re.sub(r"[^\w -]", "", line.partition(" ")[2].lower()).replace(
-                            " ", "-"
-                        )
+                        anchor_id(line)
                         for line in ws.markdown(ws.read(dest, root))
                         if re.match("^#{1,6} ", line)
                     }
@@ -84,12 +135,15 @@ def check(root):
                         raise ValueError("锚点不存在")
                 if dest.name == "result.json":
                     receipt = json.loads(ws.read(dest, root, 65536))
-                    if not isinstance(receipt, dict) or not receipt.get("status"):
-                        raise ValueError("缺少收据状态")
-                    if receipt["status"] != "passed":
-                        warnings.append(f"{link} 状态 {receipt['status']}")
+                    candidate = ""
+                    if link in references:
+                        candidate = field(checkpoint, "候选摘要")
+                    check_receipt(dest, root, receipt, seen, candidate, warnings)
             except (ValueError, OSError, RuntimeError) as e:
                 errors.append(f"{path.name} {link} {e}")
+    for path, original in pages.items():
+        if ws.read(path, root) != original:
+            errors.append(f"{path.name} 并行修改，请重新读取")
     return dict(
         version=version,
         tasks=list(tasks),

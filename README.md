@@ -51,7 +51,7 @@ python3 -I -B plan/tools/workspace.py check
 python3 -I -B plan/tools/session.py list
 ```
 
-已有工作区先看 `python3 -I -B plan/tools/workspace.py status`。仅在要升级时运行 `python3 -I -B plan/tools/workspace.py upgrade --dry-run`，核对后去掉预览参数。安装 Skill 和升级项目是两个独立操作。当前工作区模板为 [0.5.0](skills/python-project-scaffold/assets/VERSION)。[版本迁移、补缺、导出和恢复](skills/python-project-scaffold/references/workspace.md) · [显式续接](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
+已有工作区先看 `python3 -I -B plan/tools/workspace.py status`。仅在要升级时运行 `python3 -I -B plan/tools/workspace.py upgrade --dry-run`，核对后去掉预览参数。安装 Skill 和升级项目是两个独立操作。当前工作区模板为 [0.6.0](skills/python-project-scaffold/assets/VERSION)。[版本迁移、补缺、导出和恢复](skills/python-project-scaffold/references/workspace.md) · [显式续接](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
 
 ## 新建 Python 执行入口
 
@@ -95,3 +95,7 @@ python3 -I -B -m unittest discover -s tests -v
 ```
 
 测试使用临时 HOME，覆盖安装、幂等、更新、冲突、互斥、故障回退与断开来源后的空白工作区。可选 pytest 默认只发现根 tests。变更模板时根据 [scaffold](skills/python-project-scaffold/SKILL.md) 选择专项测试。提交前检查文件范围、敏感信息和第三方授权，变更受管文件时同步版本、迁移和回退。维护约定见 [AGENTS.md](AGENTS.md)。
+
+0.4.0、0.5.0、0.5.1 支持直接预演升级。先在独立副本核实受管摘要、原有能力和本地定制。启用入口依赖限制前核实真实导入路径。
+
+[资源生命周期](skills/python-project-scaffold/references/resource-lifecycle.md) · [公开契约与历史迁移](skills/python-project-scaffold/references/contracts-and-migrations.md) · [定向验证](skills/python-project-scaffold/references/verification.md)

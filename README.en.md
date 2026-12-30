@@ -51,7 +51,7 @@ python3 -I -B plan/tools/workspace.py check
 python3 -I -B plan/tools/session.py list
 ```
 
-For an existing workspace, start with `python3 -I -B plan/tools/workspace.py status`. To upgrade, preview with `python3 -I -B plan/tools/workspace.py upgrade --dry-run`, then remove the preview flag after review. Installing skills and upgrading a project are separate actions. Current workspace template [0.5.0](skills/python-project-scaffold/assets/VERSION). [Upgrade, repair, export and recovery](skills/python-project-scaffold/references/workspace.md) · [Explicit session handoff](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
+For an existing workspace, start with `python3 -I -B plan/tools/workspace.py status`. To upgrade, preview with `python3 -I -B plan/tools/workspace.py upgrade --dry-run`, then remove the preview flag after review. Installing skills and upgrading a project are separate actions. Current workspace template [0.6.0](skills/python-project-scaffold/assets/VERSION). [Upgrade, repair, export and recovery](skills/python-project-scaffold/references/workspace.md) · [Explicit session handoff](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
 
 ## Python entry points
 
@@ -95,3 +95,7 @@ python3 -I -B -m unittest discover -s tests -v
 ```
 
 Tests use a temporary HOME for installs, repeat runs, updates, conflicts, locking, rollback and detached workspaces. Optional pytest discovery defaults to the root tests directory. Select focused [scaffold tests](skills/python-project-scaffold/SKILL.md) when changing templates. Review the file list, sensitive content and third-party terms before committing. Include versioning, migration and rollback for managed changes. See [AGENTS.md](AGENTS.md).
+
+Preview direct upgrades from 0.4.0, 0.5.0 or 0.5.1 on a private copy. Check managed digests, capabilities and local edits. Map actual imports before enabling entrypoint restrictions.
+
+[Resource lifecycle](skills/python-project-scaffold/references/resource-lifecycle.md) · [Contracts and migrations](skills/python-project-scaffold/references/contracts-and-migrations.md) · [Verification](skills/python-project-scaffold/references/verification.md)

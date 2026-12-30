@@ -18,3 +18,5 @@
 按实际包在 pyproject.toml 的 tool.engineering.allowed 登记允许的模块依赖，modules 标注角色，public 列出公开领域模块。禁止文件和包循环，动态导入、跨进程及外部调用另行审查。Python 采用 UTF-8、LF、四空格、双引号、88 列，按目标最低版本配置 Ruff。用普通入口验成功和典型失败，有持久化时核对回读及回滚。
 
 最小工具从 cli → workflow 开始，HTTP 服务加协议层，多领域项目按独立规则拆分。只有 bootstrap 选择具体 db/store。管理 CLI 可选择仅依赖标准库。config 解析设置，task 声明任务契约，schemas 传递稳定数据，utils 保持纯函数。一个领域拥有一套规则和写入路径。见[领域边界](module-boundaries.md)、[代码设计](code-design.md)及[编码约定](coding-style.md)。
+
+新增业务沿入口、用例、领域公开契约和适配器追踪。领域内维护不变量，bootstrap 注入具体仓储或模型适配器，任务层传递取消和租约，配置只解析和校验。先复用现有写入者，再决定是否需要独立模块。外部资源按创建、接纳和释放核对失败路径。

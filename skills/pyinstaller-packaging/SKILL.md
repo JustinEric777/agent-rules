@@ -12,3 +12,5 @@ Use the target project's normal build entry and frozen launcher. Inspect the tar
 3. Use `readelf` on the shipped ELFs to check architecture, interpreter, dynamic dependencies, and required symbol versions in `.gnu.version_r`. Record glibc and C++ symbol requirements separately from the build host's versions. Resolve dependencies on the matching native target. Use the normal launcher from a relocated copy in the oldest claimed environment before reporting it as supported.
 
 Hand off the complete frozen directory and identify the platform, build lock, measured ELF requirements, and startup evidence. Use the scope of evidence actually obtained when native validation is pending.
+
+Distinguish import checks from frozen execution. In an authorized isolated copy relocate the bundle, start from another working directory and compare resources, stdout, stderr and exit status. Record the host ABI and loaded libraries. Missing target hardware stays open even after a fallback passes. CLI edits alone do not authorize a freeze.

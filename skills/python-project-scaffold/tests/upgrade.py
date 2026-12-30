@@ -1,4 +1,4 @@
-"""Exercise both upgrade profiles using verified files from an empty 0.4.0 export."""
+"""Exercise both upgrade profiles using verified files from an empty 0.4.0, 0.5.0 or 0.5.1 export."""
 
 import json
 import os
@@ -10,7 +10,10 @@ from pathlib import Path
 from check import KIT, PY, WORK, digest, run, save, snapshot
 
 legacy = Path(sys.argv[1]).absolute()
-expected = json.loads((KIT / "assets/legacy-0.4.0.json").read_text())
+release = json.loads((legacy / "plan/workspace.json").read_text())["workspace_version"]
+assert release in {"0.4.0", "0.5.0", "0.5.1"}
+expected = json.loads((KIT / f"assets/legacy-{release}.json").read_text())
+target_version = (KIT / "assets/VERSION").read_text().strip()
 assert json.loads((legacy / "plan/workspace.json").read_text()) == expected
 script = KIT / "scripts/init_workspace.py"
 
@@ -133,7 +136,7 @@ def replace(fd,name,old,data):
     if case=="before" and name=="workspace.json":os._exit(71)
     if case=="permission" and name=="workspace.json":raise PermissionError('injected')
     original(fd,name,old,data)
-    if case=="parallel" and name=="task.md":Path("plan/templates/task.md").write_text("parallel edit")
+    if case=="parallel" and name=="session.py":Path("plan/tools/session.py").write_text("parallel edit")
     if case=="after" and name=="workspace.json":os._exit(71)
 common.replace=replace
 apply=iw.apply
@@ -154,9 +157,9 @@ iw.main()
     if case in ("before", "after"):
         assert proc.returncode == 71
         assert (root / "plan/.workspace-migration.json").is_file()
-        assert (json.loads(meta.read_text()).get("workspace_version") == "0.5.0") == (
-            case == "after"
-        )
+        assert (
+            json.loads(meta.read_text()).get("workspace_version") == target_version
+        ) == (case == "after")
         for extra in (["--dry-run"], []):
             run(
                 PY,
@@ -177,7 +180,7 @@ iw.main()
         if case == "permission":
             assert snapshot(root) == initial
         if case == "parallel":
-            assert (root / "plan/templates/task.md").read_text() == "parallel edit"
+            assert (root / "plan/tools/session.py").read_text() == "parallel edit"
         if case == "parent":
             assert (
                 digest((root / "moved/task.md").read_bytes())
@@ -192,6 +195,7 @@ shutil.copyfile(
 run(PY, "-I", "-B", script, "--target", root)
 run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=root)
 save(
+    previous=release,
     profiles=["plan+session", "dependency-check"],
     cases=[
         "version/source/digest",

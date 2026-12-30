@@ -104,7 +104,7 @@ list 对等待项标注“待外部条件”。明确指定任务优先。无指
 | 项目选装 | [ai-model-inference](../project-skills/ai-model-inference/SKILL.md) | 有模型推理适配、缓存或加载和释放需求 |
 | 项目选装 | [ui-polish-system](../project-skills/ui-polish-system/SKILL.md) | 有复杂交互、页面视觉或设计系统需求 |
 
-小改动按根规则同步文档。未涉及推理、打包、发布或 UI 时无需启动相应专项。alignment 要求同级 scaffold 0.5.0。选择数据库时按需读取同级 python-db-engineering/assets。其他 Skill 独立使用。
+小改动按根规则同步文档。未涉及推理、打包、发布或 UI 时无需启动相应专项。alignment 要求同级 scaffold 0.6.0。选择数据库时按需读取同级 python-db-engineering/assets。其他 Skill 独立使用。
 
 ### 为项目安装或更新专项
 
@@ -202,7 +202,7 @@ $python-project-alignment audit 当前仓库，只读盘点订单登记链。列
 ```
 
 ```text
-$python-project-alignment plan 仅规划订单登记链。复用或创建 plan/active/project-alignment.md 并登记索引。写清现有行为、验证、停止条件和回退。
+$python-project-alignment plan 仅规划订单登记链。按交付目标复用原页或创建 plan/active/order-registration.md，只登记一次。写清现有行为、验证、停止条件和回退。
 ```
 
 ```text
@@ -306,3 +306,13 @@ python3 -B skills/python-project-alignment/tests/alignment.py
 python3 -B skills/python-project-scaffold/tests/order_sample.py
 python3 -I -B -m unittest discover -s tests -v
 ```
+
+## 0.6.0 使用与迁移
+
+版本判断以导出的受管集合、字节和能力契约为准。只改手册、references 或新项目的可编辑说明且受管内容不变，无需升级现有工作区。用户安装按内容指纹判断更新。受管模板、工具、测试或分发到本地的检查器变化，先固定旧清单，配对更新两项 Python Skill 的 assets/VERSION，验证旧版升级和回退。项目实际采用的版本只读 plan/workspace.json。
+
+1. 从同版 scaffold 和 alignment 开始。先按[资源生命周期](../skills/python-project-scaffold/references/resource-lifecycle.md)、[公开契约与历史](../skills/python-project-scaffold/references/contracts-and-migrations.md)、[定向验证](../skills/python-project-scaffold/references/verification.md)标出本次真正改变的边界。更换设备、运行库或数据库需独立确认。降级环境只能证明自身。
+2. 只读盘点先查实际包、模块职责、领域、入口闭包和跳过目录。按[依赖配置](../skills/python-project-scaffold/references/module-boundaries.md)设置可选 entry_forbidden。未配置与硬错误均不能报通过。现有严格检查和产品快照保留。
+3. 相同目标和验收条件沿用一页。首次整体迁移可叫 project-alignment。独立的设备、历史回放或交付目标按授权和回退边界拆分。父页保留依赖和必要验收。唯一检查点链接真实阶段，等待项写解除条件。原页超过 500 行评估拆分，不自动截断。并行编辑先重读。无历史先核实代码，歧义先列候选，明确续接再读原页。
+4. 0.4.0、0.5.0、0.5.1 可直接升级，较早版本依[可信旧版路径](../skills/python-project-scaffold/references/workspace.md)。按项目备份清单和全部受管原件，在独立副本确认 status、upgrade --dry-run、upgrade、check 和第二次预演，比较项目根与 plan 的 Ruff 设置和结果。保持原能力集，无需增加嵌套格式配置。缺件先用匹配旧源补缺。冲突不覆盖，日志未清先用相同来源恢复，回退前比对写后摘要。安装不升级项目。
+5. 规则仓维护者从根运行 `python3 -I -B -m unittest discover -s tests -v`。按影响从 scaffold 目录选择 `python -B tests/check.py workspace`、`python -B tests/boundaries.py`、`python -B tests/upgrade.py /已核验带依赖门禁的旧版空白根`。每个来源单列，两种能力都须测试。不要从真实工程复制任务、收据或数据作为分发夹具。

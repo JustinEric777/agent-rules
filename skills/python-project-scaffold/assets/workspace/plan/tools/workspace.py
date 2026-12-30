@@ -44,6 +44,10 @@ def parse(raw):
     return data
 
 
+def valid_digest(value):
+    return isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value)
+
+
 def validate(data):
     caps = data.get("capabilities")
     files = data.get("files")
@@ -54,10 +58,7 @@ def validate(data):
         or caps not in [CAPS, CAPS + [OPTION]]
         or not isinstance(files, dict)
         or set(files) != STANDARD | ({INSPECT} if OPTION in caps else set())
-        or not all(
-            isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v)
-            for v in files.values()
-        )
+        or not all(valid_digest(v) for v in files.values())
     ):
         raise ValueError("unrecognized workspace manifest or managed paths")
 
@@ -81,14 +82,14 @@ def status(root):
             missing.append(name)
         elif hashlib.sha256(regular(path)).hexdigest() != expected:
             modified.append(name)
+    marker = root / "plan/WORKSPACE_VERSION"
     return dict(
         installed=data["workspace_version"],
         capabilities=data["capabilities"],
         managed=len(data["files"]),
         missing=missing,
         modified=modified,
-        pending=os.path.lexists(root / PENDING)
-        or os.path.lexists(root / "plan/WORKSPACE_VERSION"),
+        pending=os.path.lexists(root / PENDING) or os.path.lexists(marker),
     )
 
 
@@ -130,23 +131,19 @@ def main():
                 and "plan/tools/session.py" not in state["modified"] + state["missing"]
                 else 1
             )
-            return int(
-                bool(rc or state["modified"] or state["missing"] or state["pending"])
-            )
+            drift = state["modified"] or state["missing"] or state["pending"]
+            return int(bool(rc or drift))
         return 0
     if not version:
         p.error("install a trusted python-project-scaffold or specify --kit")
-    if args.target and (
-        args.target.resolve().is_relative_to(ROOT)
-        or ROOT.is_relative_to(args.target.resolve())
-    ):
+    target = args.target.resolve() if args.target else None
+    if target and (target.is_relative_to(ROOT) or ROOT.is_relative_to(target)):
         p.error("export outside the project")
     if args.action != "export":
         data = parse(regular(ROOT / META))
         installed = data.get("workspace_version", data.get("version"))
-        if not isinstance(installed, str) or not re.fullmatch(
-            r"\d+\.\d+\.\d+", installed
-        ):
+        pattern = r"\d+\.\d+\.\d+"
+        if not isinstance(installed, str) or not re.fullmatch(pattern, installed):
             p.error("unknown installed version")
         if tuple(map(int, version.split("."))) < tuple(map(int, installed.split("."))):
             p.error("downgrade refused")

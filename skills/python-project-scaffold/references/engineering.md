@@ -15,3 +15,5 @@
 新仓与存量共用[领域边界](module-boundaries.md)、[代码设计](code-design.md)及[代码风格](coding-style.md)。示例资产由 tests/order_sample.py 按登记、履约、取消三步装入临时仓，验证后自动回收。
 
 纯 HTTP 可省略 cli，前台启动仅在 fastapi 组合添加 server。详见[执行入口](entrypoints.md)。
+
+按改动查阅[资源与失败](resource-lifecycle.md)、[公开契约与历史](contracts-and-migrations.md)、[验证与留存](verification.md)。只有独立验收、授权或回退边界才拆任务，能力页只保留长期决定。

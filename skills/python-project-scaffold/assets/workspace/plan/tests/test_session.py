@@ -17,11 +17,10 @@ spec.loader.exec_module(session)
     "source", ["startup", "resume", "clear", "compact", "fork", "new", None, "unknown"]
 )
 def test_no_automatic_context(source):
+    event = dict(hook_event_name="SessionStart", source=source, cwd=str(Path.cwd()))
     result = subprocess.run(
         [sys.executable, "-I", "-B", session.__file__],
-        input=json.dumps(
-            dict(hook_event_name="SessionStart", source=source, cwd=str(Path.cwd()))
-        ),
+        input=json.dumps(event),
         text=True,
         capture_output=True,
         check=True,
@@ -32,11 +31,9 @@ def test_no_automatic_context(source):
 def test_no_broad_registration():
     path = session.ROOT / ".codex/hooks.json"
     if path.exists():
-        assert not any(
-            name
-            in json.dumps(json.loads(path.read_text())["hooks"].get("SessionStart", []))
-            for name in ("session.py", "session_start.py")
-        )
+        hooks = json.loads(path.read_text())["hooks"].get("SessionStart", [])
+        names = ("session.py", "session_start.py")
+        assert not any(name in json.dumps(hooks) for name in names)
 
 
 def test_explicit_read(tmp_path):
@@ -47,9 +44,8 @@ def test_explicit_read(tmp_path):
     script.parent.mkdir()
     script.write_bytes(Path(session.__file__).read_bytes())
     index.write_text("[导入](task.md)")
-    (index.parent / "task.md").write_text(
-        "保留原件以便回退，下一步检查 [收据](result.json)"
-    )
+    page = index.parent / "task.md"
+    page.write_text("保留原件以便回退，下一步检查 [收据](result.json)")
     (index.parent / "result.json").write_text('{"case":"import"}')
     for cwd in [root, index.parent]:
         output = subprocess.check_output(
@@ -58,12 +54,8 @@ def test_explicit_read(tmp_path):
         assert output.strip() == index.read_text()
         task = index.parent / output.split("(")[1].split(")")[0]
         assert "回退" in task.read_text()
-        assert (
-            json.loads(
-                (task.parent / task.read_text().split("(")[1].split(")")[0]).read_text()
-            )["case"]
-            == "import"
-        )
+        receipt = task.parent / task.read_text().split("(")[1].split(")")[0]
+        assert json.loads(receipt.read_text())["case"] == "import"
     (index.parent / ".git").touch()
     assert not session.read_index(index.parent, root)
 

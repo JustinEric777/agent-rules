@@ -27,11 +27,8 @@ def sample(tmp_path):
 
 def invoke(root, *args, fail=False, cwd=None):
     def snapshot():
-        return {
-            p: hashlib.sha256(p.read_bytes()).digest()
-            for p in root.rglob("*")
-            if p.is_file()
-        }
+        files = (p for p in root.rglob("*") if p.is_file())
+        return {p: hashlib.sha256(p.read_bytes()).digest() for p in files}
 
     before = snapshot()
     proc = subprocess.run(
@@ -65,9 +62,8 @@ def test_offline(sample):
 def test_drift(sample):
     path = sample / "plan/templates/task.md"
     path.write_text("custom")
-    assert json.loads(invoke(sample, "status"))["modified"] == [
-        "plan/templates/task.md"
-    ]
+    status = json.loads(invoke(sample, "status"))
+    assert status["modified"] == ["plan/templates/task.md"]
     invoke(sample, "check", fail=True)
     path.unlink()
     assert json.loads(invoke(sample, "status"))["missing"] == ["plan/templates/task.md"]

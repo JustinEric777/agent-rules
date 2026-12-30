@@ -71,6 +71,8 @@ audit = json.loads(audit_target(project))
 assert before == snapshot(project) and "register.py" in audit["entries"][0]
 assert audit["possible_writes"] and audit["style"]["review"] and not audit["configured"]
 assert audit["review"]["must_fix"] and audit["review"]["recommend"]
+assert audit["categories"]["unconfigured"]
+assert audit["review"]["must_fix"] == audit["categories"]["error"]
 assert audit["review"]["preserve_pending_review"]["entries"] == audit["entries"]
 assert audit["review"]["unverified"]["possible_writes"]
 assert audit["entry_write_overlap"]["write_text"] == ["api/router.py", "register.py"]

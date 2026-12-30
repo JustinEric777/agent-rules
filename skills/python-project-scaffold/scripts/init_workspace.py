@@ -17,7 +17,10 @@ import workspace as ws  # noqa: E402
 
 MARKER = "plan/WORKSPACE_VERSION"
 MUTABLE = ("plan/README.md", "plan/docs/engineering.md")
-PREVIOUS = ws.parse(ws.regular(BASE / "assets/legacy-0.4.0.json"))
+PREVIOUS = {
+    version: ws.parse(ws.regular(BASE / f"assets/legacy-{version}.json"))
+    for version in ("0.4.0", "0.5.0", "0.5.1")
+}
 
 
 def restore(args):
@@ -101,7 +104,7 @@ def retire(root, name, expected):
 
 def execute(root, args):
     version = ws.regular(BASE / "assets/VERSION").decode().strip()
-    if version != "0.5.0":
+    if version != "0.6.0":
         raise ValueError("unsupported template version")
     prior = read(root, ws.META)
     marker = read(root, MARKER)
@@ -115,11 +118,18 @@ def execute(root, args):
         ws.validate(old)
         caps = old["capabilities"]
         if old["workspace_version"] != version:
-            expected = dict(PREVIOUS, capabilities=caps, files=PREVIOUS["files"].copy())
+            prior_release = PREVIOUS.get(old["workspace_version"])
+            if prior_release is None:
+                raise ValueError("unknown workspace version")
+            expected = dict(
+                prior_release, capabilities=caps, files=prior_release["files"].copy()
+            )
             if ws.OPTION not in caps:
                 expected["files"].pop(ws.INSPECT)
             if not args.upgrade or old != expected:
-                raise ValueError("need --upgrade and a trusted 0.4.0 manifest")
+                raise ValueError(
+                    "need --upgrade and a trusted 0.4.0, 0.5.0 or 0.5.1 manifest"
+                )
             migrating = True
     elif args.repair or args.upgrade or marker is not None or journal is not None:
         raise ValueError("missing manifest, restore a trusted backup")
@@ -138,7 +148,9 @@ def execute(root, args):
     )
     if old is not None and not migrating and old != meta:
         raise ValueError("manifest differs from trusted release")
-    pending = encoded(dict(migration="0.4.0-0.5.0", target=digest(encoded(meta))))
+    pending = encoded(
+        dict(migration=f"upgrade-to-{version}", target=digest(encoded(meta)))
+    )
     if journal is not None and journal != pending:
         raise ValueError("unexpected migration marker")
     clean = migrating or journal is not None

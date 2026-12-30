@@ -48,6 +48,8 @@ skills/python-project-scaffold/assets/VERSION
 skills/python-project-scaffold/assets/legacy-0.2.0.json
 skills/python-project-scaffold/assets/legacy-0.3.0.json
 skills/python-project-scaffold/assets/legacy-0.4.0.json
+skills/python-project-scaffold/assets/legacy-0.5.0.json
+skills/python-project-scaffold/assets/legacy-0.5.1.json
 skills/python-project-scaffold/assets/project/agents.md
 skills/python-project-scaffold/assets/project/command.py.in
 skills/python-project-scaffold/assets/project/editorconfig
@@ -80,9 +82,12 @@ skills/python-project-scaffold/assets/workspace/plan/verification/README.md
 skills/python-project-scaffold/references/architecture.md
 skills/python-project-scaffold/references/code-design.md
 skills/python-project-scaffold/references/coding-style.md
+skills/python-project-scaffold/references/contracts-and-migrations.md
 skills/python-project-scaffold/references/engineering.md
 skills/python-project-scaffold/references/entrypoints.md
 skills/python-project-scaffold/references/module-boundaries.md
+skills/python-project-scaffold/references/resource-lifecycle.md
+skills/python-project-scaffold/references/verification.md
 skills/python-project-scaffold/references/workspace.md
 skills/python-project-scaffold/scripts/common.py
 skills/python-project-scaffold/scripts/init_project.py

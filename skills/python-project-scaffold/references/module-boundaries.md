@@ -30,3 +30,17 @@ workflow = ["orders", "shipping"]
 报告里的 skipped 包括默认未扫描的目录和链接。盘点时对照版本库文件核对，特别是被默认跳过的 storage、output、logs，顶层有 Python 文件时必须审查并用 include 纳入。tests、plan、缓存、环境与第三方目录不应存放业务包。src 安装布局需设置 root="src/包名"、package="包名"，下属模块名省略包名前缀。角色为 api、cli、entry（已有启动脚本）、bootstrap、workflow、domain:业务名、db、store、task、config、schemas、utils。公开模块采用精确匹配。检查器会标记直接的 SQL 写字面量、常见文件写入和驱动导入。运行时拼接 SQL、经第三方封装的写操作及调用者真实身份仍需核实。
 
 CLI 与 HTTP 不互调，业务层不导入协议框架。管理型 CLI 可另设更严的标准库限制。详见[执行入口](entrypoints.md)。
+
+## 静态依赖图和入口限制
+
+文件、实际顶层包、按最长登记前缀合并的责任模块和 domain 业务上下文分别查环。不同责任模块在同一包内也可能形成包环。报告给出环上一点的最短返回路径和来源行。保留原包图，对合法的叶层契约按实际职责映射。allowed 只能收紧角色上限。
+
+可选声明按源码根下的模块名填写，不带安装包前缀。键是存在的入口模块，值为禁止的本地模块或第三方包前缀。以下只示范写法，按实际项目登记。
+
+```toml
+[tool.engineering.entry_forbidden]
+"cli.command" = ["api.server", "torch"]
+"api.query" = ["db", "sqlite3", "psycopg"]
+```
+
+检查直接、传递导入和父包初始化，按每个禁用前缀报告最短命中路径。限制表不是完整标准库允许表。管理命令若有标准库白名单仍执行原门禁。运行时插件、间接副作用、外部进程和真实写入归属须由隔离入口补证。

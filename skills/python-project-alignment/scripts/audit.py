@@ -231,8 +231,27 @@ if not data.get("configured"):
     suggest.append(
         "Map actual packages to modules, declare domain public modules and narrow allowed before --check"
     )
+# Classify evidence without changing the checker's strict exit status.
+diagnostics = data.get("errors", [])
+missing = [
+    message
+    for message in diagnostics
+    if "unregistered " in message or message.startswith("missing modules/")
+]
+if not data.get("configured"):
+    missing += [m for m in diagnostics if " forbidden dependency " in m]
+pending = set(missing)
+hard = [message for message in diagnostics if message not in pending]
+data["categories"] = {
+    "error": hard,
+    "unconfigured": missing,
+    "existing_debt": [],
+    "project_exception": [],
+    "suggestion": suggest,
+    "runtime_unknown": data.get("manual_review", []),
+}
 data["review"] = {
-    "must_fix": data.get("errors", []),
+    "must_fix": hard,
     "recommend": suggest,
     "preserve_pending_review": {
         "entries": data.get("entries", []),
