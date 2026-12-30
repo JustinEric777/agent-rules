@@ -1,0 +1,4 @@
+interface:
+  display_name: "Python 存量工程对齐"
+  short_description: "按一条业务链盘点、规划和实施存量 Python 项目的边界与风格迁移"
+  default_prompt: "使用 $python-project-alignment 以 audit 模式只读核对当前项目的入口、模块责任和风格差异。"

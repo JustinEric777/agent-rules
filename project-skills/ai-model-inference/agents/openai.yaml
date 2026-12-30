@@ -1,0 +1,4 @@
+interface:
+  display_name: "模型推理接入"
+  short_description: "按项目接口接入或审查模型推理、权重加载、缓存和资源释放"
+  default_prompt: "使用 $ai-model-inference 按项目现有推理接口审查模型适配器与资源生命周期，给出定向验证结果。"

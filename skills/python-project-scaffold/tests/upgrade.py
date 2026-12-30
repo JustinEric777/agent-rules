@@ -1,0 +1,213 @@
+"""Exercise both upgrade profiles using verified files from an empty 0.4.0 export."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from check import KIT, PY, WORK, digest, run, save, snapshot
+
+legacy = Path(sys.argv[1]).absolute()
+expected = json.loads((KIT / "assets/legacy-0.4.0.json").read_text())
+assert json.loads((legacy / "plan/workspace.json").read_text()) == expected
+script = KIT / "scripts/init_workspace.py"
+
+
+def fixture(case, gate=False):
+    root = WORK / case
+    root.mkdir()
+    (root / "README.md").write_text("project")
+    (root / "plan").mkdir()
+    (root / "plan/README.md").write_text("# Private index")
+    (root / "plan/active").mkdir()
+    (root / "plan/active/private.txt").write_text("preserve")
+    obj = dict(expected)
+    obj["files"] = {
+        name: sha
+        for name, sha in expected["files"].items()
+        if gate or name != "plan/tools/inspect_project.py"
+    }
+    if not gate:
+        obj["capabilities"] = ["plan", "session"]
+    for name, sha in obj["files"].items():
+        source = legacy / name
+        assert source.resolve() == source and digest(source.read_bytes()) == sha
+        dest = root / name
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(source, dest)
+    (root / "plan/workspace.json").write_text(json.dumps(obj))
+    return root
+
+
+def upgrade(root, *extra, fail=False):
+    return run(
+        PY,
+        "-I",
+        "-B",
+        script,
+        "--target",
+        root,
+        "--upgrade",
+        *extra,
+        cwd=root,
+        fail=fail,
+    )
+
+
+for gate in [False, True]:
+    root = fixture(f"profile-{gate}", gate)
+    before = snapshot(root)
+    upgrade(root, "--dry-run")
+    assert before == snapshot(root)
+    upgrade(root)
+    after = snapshot(root)
+    assert all(
+        after[k] == v
+        for k, v in before.items()
+        if k in {"README.md", "plan/README.md", "plan/active/private.txt"}
+    )
+    assert (root / "plan/tools/inspect_project.py").exists() == gate
+    assert (
+        "plan/WORKSPACE_VERSION" not in after
+        and "plan/.workspace-migration.json" not in after
+    )
+    upgrade(root)
+    assert snapshot(root) == after
+    run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=root)
+
+for case in (
+    "version",
+    "source",
+    "digest",
+    "custom",
+    "wrong",
+    "symlink",
+    "hardlink",
+    "collision",
+    "unknown",
+):
+    root = fixture(case)
+    old = root / "plan/templates/task.md"
+    if case in {"version", "source", "digest"}:
+        meta = root / "plan/workspace.json"
+        data = json.loads(meta.read_bytes())
+        if case == "version":
+            data["workspace_version"] = "0.9.0"
+        if case == "source":
+            data["source"]["skill"] = "other"
+        if case == "digest":
+            data["files"]["plan/templates/task.md"] = "0" * 64
+        meta.write_text(json.dumps(data))
+    if case == "custom":
+        old.write_text("user")
+    if case == "wrong":
+        (root / "plan/WORKSPACE_VERSION").write_text("0.5.0")
+    if case == "hardlink":
+        os.link(old, root / "shared")
+    if case == "symlink":
+        (root / "plan/docs").symlink_to(root / "plan/tools")
+    if case == "collision":
+        (root / "plan/.workspace-migration.json").write_text("other migration")
+    if case == "unknown":
+        (root / "plan/workspace.json").write_text("{}")
+    before = snapshot(root)
+    upgrade(root, "--dry-run", fail=True)
+    upgrade(root, fail=True)
+    assert snapshot(root) == before
+
+for case in ("before", "after", "parallel", "permission", "parent"):
+    root = fixture(case)
+    initial = snapshot(root)
+    injection = """
+import sys,os
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import init_workspace as iw
+import common
+case=sys.argv[2]
+sys.argv=['test','--target',os.getcwd(),'--upgrade']
+original=common.replace
+def replace(fd,name,old,data):
+    if case=="before" and name=="workspace.json":os._exit(71)
+    if case=="permission" and name=="workspace.json":raise PermissionError('injected')
+    original(fd,name,old,data)
+    if case=="parallel" and name=="task.md":Path("plan/templates/task.md").write_text("parallel edit")
+    if case=="after" and name=="workspace.json":os._exit(71)
+common.replace=replace
+apply=iw.apply
+def swap(*args,**kw):
+    Path('plan/templates').rename('moved')
+    Path('plan/templates').symlink_to(Path.cwd()/'moved')
+    apply(*args,**kw)
+if case=="parent":iw.apply=swap
+iw.main()
+"""
+    proc = subprocess.run(
+        [PY, "-I", "-B", "-c", injection, script.parent, case],
+        cwd=root,
+        capture_output=True,
+    )
+    assert proc.returncode != 0
+    meta = root / "plan/workspace.json"
+    if case in ("before", "after"):
+        assert proc.returncode == 71
+        assert (root / "plan/.workspace-migration.json").is_file()
+        assert (json.loads(meta.read_text()).get("workspace_version") == "0.5.0") == (
+            case == "after"
+        )
+        for extra in (["--dry-run"], []):
+            run(
+                PY,
+                "-I",
+                "-B",
+                "plan/tools/workspace.py",
+                "upgrade",
+                "--kit",
+                KIT,
+                *extra,
+                cwd=root,
+            )
+        assert not (root / "plan/.workspace-migration.json").exists()
+        assert not (root / "plan/WORKSPACE_VERSION").exists()
+        run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=root)
+    else:
+        assert digest(meta.read_bytes()) == initial["plan/workspace.json"]
+        if case == "permission":
+            assert snapshot(root) == initial
+        if case == "parallel":
+            assert (root / "plan/templates/task.md").read_text() == "parallel edit"
+        if case == "parent":
+            assert (
+                digest((root / "moved/task.md").read_bytes())
+                == initial["plan/templates/task.md"]
+            )
+root = WORK / "partial"
+(root / "plan/tools").mkdir(parents=True)
+(root / "README.md").write_text("existing")
+shutil.copyfile(
+    KIT / "assets/workspace/plan/tools/check.py", root / "plan/tools/check.py"
+)
+run(PY, "-I", "-B", script, "--target", root)
+run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=root)
+save(
+    profiles=["plan+session", "dependency-check"],
+    cases=[
+        "version/source/digest",
+        "preview",
+        "repeat",
+        "custom",
+        "wrong marker",
+        "symlink",
+        "hardlink",
+        "collision",
+        "unknown schema",
+        "exit before commit",
+        "exit after commit",
+        "concurrent edit",
+        "permission",
+        "parent swap",
+        "resume partial init",
+    ],
+)

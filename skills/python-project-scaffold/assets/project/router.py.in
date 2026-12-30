@@ -1,0 +1,14 @@
+from urllib.parse import parse_qs
+
+from @api.handler.labels import handle
+
+
+def application(environ, start_response):
+    if environ["PATH_INFO"] != "/label":
+        status, body = "404 Not Found", ""
+    elif environ["REQUEST_METHOD"] != "GET":
+        status, body = "405 Method Not Allowed", ""
+    else:
+        status, body = handle(parse_qs(environ.get("QUERY_STRING", "")))
+    start_response(status, [("Content-Type", "text/plain; charset=utf-8")])
+    return [body.encode("utf-8")]

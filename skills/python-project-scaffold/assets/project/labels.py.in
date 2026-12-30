@@ -1,0 +1,5 @@
+def normalize(label: str) -> str:
+    value = label.strip()
+    if not value:
+        raise ValueError("empty label")
+    return value

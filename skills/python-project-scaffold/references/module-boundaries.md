@@ -1,0 +1,30 @@
+# 业务边界与依赖检查
+
+先用动词写普通入口、必须成立的规则、失败结果、数据所有者、写入与事务范围。在项目架构说明维护一行「能力｜术语和规则｜公开接口｜唯一写入路径｜允许依赖｜失败验证」。规则或生命周期独立时才分新上下文。入口增加复用原用例，介质变化只增适配器，跨域步骤由 workflow 编排。双向依赖先检查是否应合并，再考虑上移编排或提取稳定契约。
+
+以下是根布局两项能力的最小配置示例。模块键采用最长完整前缀，嵌套名称用引号。domain 后为业务上下文名，跨入领域只导入 public 中的完整模块。只在 trusted 项目内核对真正公开的符号，不以文件名猜测责任。
+
+```toml
+[tool.engineering]
+root = "."
+package = ""
+public = ["orders.public", "shipping.public"]
+
+[tool.engineering.modules]
+orders = "domain:orders"
+shipping = "domain:shipping"
+workflow = "workflow"
+
+[tool.engineering.allowed]
+orders = []
+shipping = ["orders"]
+workflow = ["orders", "shipping"]
+```
+
+订单负责登记与状态规则，发货只读公开订单快照，写入自己的发货记录。缺少订单时拒绝发货。跨域禁止操作对方私表、直接改状态或复用私有模型。以共享契约传递最小数据，事务由用例界定，连接由装配层提供。简单业务采用纯函数和显式参数。引入实体、聚合或 Protocol 前先指出身份、一致性或替换实现的实际需求。
+
+角色上限由检查器固定，allowed 只能收窄。检查文件、职责模块和上下文的静态有向图。新增包和子域同时登记 modules 与 allowed，先盘点后 --check。include 可纳入默认跳过的目录，exclude 仅用于盘点，严格模式禁止隐藏 Python 源码。更改源码根、包前缀、角色与公开面必须评审扫描清单差异。禁止为通过检查变更归属或放宽规则。
+
+静态检查不能证明动态导入、运行期回调与事件环、SQL 归属、框架注入、第三方包装或排除范围外的调用。检查报告中的写入和调用者是线索。评审数据写入点，以普通入口验证失败回滚、原件保留及其他进程回读。
+
+报告里的 skipped 包括默认未扫描的目录和链接。盘点时对照版本库文件核对，特别是被默认跳过的 storage、output、logs，顶层有 Python 文件时必须审查并用 include 纳入。tests、plan、缓存、环境与第三方目录不应存放业务包。src 安装布局需设置 root="src/包名"、package="包名"，下属模块名省略包名前缀。角色为 api、cli、entry（已有启动脚本）、bootstrap、workflow、domain:业务名、db、store、task、config、schemas、utils。公开模块采用精确匹配。检查器会标记直接的 SQL 写字面量、常见文件写入和驱动导入。运行时拼接 SQL、经第三方封装的写操作及调用者真实身份仍需核实。

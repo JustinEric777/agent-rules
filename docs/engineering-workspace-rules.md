@@ -1,0 +1,285 @@
+# Python 工程协作规则与使用手册
+
+[中文首页](../README.md) · [English](../README.en.md) · [工作区源模板](../skills/python-project-scaffold/assets/workspace/plan/)
+
+先在规则仓库根目录执行 `python3 -I -B install.py --dry-run`，核对后执行 `python3 -I -B install.py`。以下项目操作从目标项目根目录执行。文中的路径、任务名和能力名均按实际项目替换。
+
+## 谁负责维护
+
+| 要改的内容 | 修改位置 | 如何生效 |
+|---|---|---|
+| 共用 Skill、设计规范、生成器 | 本仓库 `skills/<名称>/` | 先在规则仓库验证，再执行安装器。用户目录只作为安装副本 |
+| Plan 工具、空白模板、测试 | [scaffold 的工作区模板](../skills/python-project-scaffold/assets/workspace/plan/) | 受管变更提供版本、迁移和回退。先安装，再逐个项目预览升级 |
+| 真实任务、决策、项目特例及收据 | 目标项目的 AGENTS.md、docs 和 plan | 本地更新，禁止反向同步到通用模板 |
+| 业务代码、产品测试与门禁 | 目标项目 | 依据现有契约单独变更和验收，产品可脱离个人工具运行 |
+
+## 发布前的四项核对
+
+1. **分发清单与磁盘**　在规则仓库根逐项审查新增路径，再更新 [distribution.txt](../distribution.txt)。每行一个排序且唯一的相对路径。只收录通用工程能力与必要合成测试。检查忽略文件，排除个人配置、项目源码、历史、交付、模型及凭据。任何未知文件、链接、异常文件或疑似敏感内容都需先查明来源。缓存不能用来存放项目资料。
+2. **Git 候选**　运行 `python3 -I -B -m unittest discover -s tests -v`。在 Git 仓库中核对已跟踪和未忽略的新文件，处理缺失、未合并、部分暂存和忽略差异。另用 git status、git diff 及 git diff --cached 人工审阅内容。无 Git 的离线副本只证明该副本自身，无法证明 Git 收录情况。
+3. **用户安装**　使用干净候选和临时 HOME，先预览，再实际安装。核对六项文件与登记摘要，然后再预览。安装器预检技能目录，无需 Git。版本描述工作区协议，内容摘要决定是否更新。版本未知或可能降级时先核对可信来源、备份和范围。安装器不替项目切换工作区。更换机器应携带完整的规则仓库和分发清单。
+4. **生成项目**　测试仅接入 Plan 与初始化空项目。前者保留既有文件，后者生成最小标签示例和按需选择的数据库参考资产。隔离订单实现位于 scaffold 的 tests/fixtures/orders，随 Skill 测试一起安装，仅由 tests/order_sample.py 装入临时工程。它和测试数据不得出现在新项目。执行生成项目的普通测试，核对架构断言确实运行。
+
+自动检查只验证路径、已知敏感特征和可执行断言。新增实现的业务归属、脱敏、授权和第三方声明需人工评审。发现异常先停止分发，核对原件和影响范围。不能把本机未知文件批量登记、隐藏或复制到目标。规则仓库的测试和应用自己的验收分别维护。
+
+## 1. 从需求选择入口
+
+| 你想做什么 | 可直接发给 Codex 的指令 | 应看到的结果 |
+|---|---|---|
+| 只讨论方案 | 分析批量导出失败后的状态变化，只给建议，不修改文件。 | 分析和证据，未创建计划 |
+| 局部修复 | 修复导出列表的错误文案，保持操作行为不变，按 AGENTS.md 定向验证。 | 局部差异和结果，通常无需新计划 |
+| 新增功能 | 实现批量导出失败重试。成功项不重复写入，失败保留成品。先查原计划，再按项目规则实施和验收。 | 一次交付一份任务页，必要时关联多个能力 |
+| 先要计划 | 只规划批量导出失败重试。复用或新建 plan/active/ 下的计划，登记索引，给我执行指令。 | 可回读的文件路径、完成标准、风险与下一步 |
+| 执行计划 | 执行 plan/active/batch-export.md，从唯一检查点继续。验证未覆盖的行为，完成后更新决定、证据与剩余项。 | 代码、定向证据与更新后的检查点 |
+| 暂停与换会话 | 保存当前检查点，记录决定及理由、证据范围、阻塞和下一步。不要新建会话副本。 | 在原任务页原位更新 |
+| 关闭任务 | 核对完成标准，整理最终决定和收据，更新能力页与历史索引，将已结项任务移出活跃入口。 | 可从历史索引追到结果 |
+
+批量导出仅为指令示例，按实际任务替换。以目标项目的 AGENTS.md 为准。聊天里的计划列表不会自行生成文件，要求落盘时请指明路径。
+
+## 2. 计划、背景与会话切换
+
+### 一次交付一页
+
+| 级别 | 判定条件 | 记录深度 |
+|---|---|---|
+| T1 | 本轮可闭环的局部修改 | 直接报告，涉及已有任务则更新该页 |
+| T2 | 独立验收、跨模块或跨会话，满足一项 | 从唯一索引 `plan/README.md`按目标、能力和完成条件查重。在 `plan/active/<kebab-case>.md` 复用或创建，登记能力引用 |
+| T3 | 迁移、分阶段交付、不可逆操作 | 增加前置依赖、授权范围、停止条件和回退方案 |
+
+例如，导出增加失败重试通常沿用同一交付页。数据库迁移有独立完成和回退条件时另建计划。按能力查找归属，避免按每次对话切分。写前检查并行修改，写后回读任务页和索引。
+
+| 知识 | 维护位置 | 更新时机 |
+|---|---|---|
+| 入口、边界和保护措施 | 根 AGENTS.md | 规则改变 |
+| 稳定业务事实 | 按需建立 docs/architecture.md、workflow.md、api.md、deployment.md、sdk.md | 对应实现改变时更新相关章节 |
+| 模块责任与决策 | `plan/areas/` | 同一能力反复迭代时建立 |
+| 当前状态 | 任务页顶部的“当前续接检查点” | 范围、关键决定、阶段、证据、阻塞变化，暂停或交付前 |
+| 结果与交付 | `plan/archive/README.md` 与原任务页 | 结项时核对引用与验收范围 |
+| 最新验证结果 | 产品按项目约定存放，协作结果在 `plan/verification/` | 同一场景只保留当前结果，正式交付独立留存 |
+
+检查点应写明目标、有效决定及理由、已完成事项、证据适用的候选与输入、未验范围、阻塞和下一步。保留一处。结项时将有长期价值的新任务归入 `plan/archive/<年份>/` 并修正内外链接。被外部引用的旧记录保留原位。索引达到 6144 字节先精简结项细节，上限 8192 字节。
+
+### 换会话时如何恢复背景
+
+工作区采用显式续接，没有自动注入 Hook。使用交互式 Codex CLI 时，只有能单独识别并验证 `/new` 才考虑自动化。普通启动、恢复、清屏、压缩、分叉和其他客户端都不触发。历史记录不授予操作权限。
+
+- **继续原对话**　使用 `/resume` 选择原会话，无需再注入索引。
+- **新建对话后继续任务**　先输入 `/new`，再发送下方文字。若仅了解背景，将末句改为“只梳理背景，不实施”。
+- **没有历史**　从仓库 README、AGENTS.md、正式文档和当前源码开始。不要借用另一项目或 worktree 的任务。
+
+```text
+读取本工作区 plan/README.md，续接与“批量导出”匹配的任务。
+只读对应检查点、相关能力页与必要收据。候选不唯一时先列出供选择。
+核对实际源码、工作区差异和证据适用性，从未完成项继续。
+```
+
+在项目根运行这些只读命令。任务名使用已登记的文件名，去掉 .md。无工具时直接读索引和对应任务。
+
+```bash
+python3 -I -B plan/tools/session.py list
+python3 -I -B plan/tools/session.py show
+python3 -I -B plan/tools/session.py show batch-export
+python3 -I -B plan/tools/session.py show --area engineering
+python3 -I -B plan/tools/check.py
+```
+
+list 对等待项标注“待外部条件”。明确指定任务优先。无指定时仅继续唯一匹配的可执行任务，只有等待项时说明解除条件。多个候选、并行终端或目标冲突先列出，不能用时间、PID 或历史授权推断当前任务。归档仅供查阅。
+
+“项目背景”只梳理现状，“续接”或“续接 任务名”读取索引和指定检查点。“保存检查点”和“关闭当前任务”要求 Agent 写入。先核对文件摘要与并行变更，先写任务页再登记并回读。上述短语均为自然语言。脚本只读，无退出时自动写入。
+
+## 3. 用同一套规范开发
+
+### 选择 Skill
+
+通用源码在本仓库的 [skills](../skills/) 中。用户安装位置为 `~/.agents/skills/<名称>/`。可选的通用专项由 [project-skills](../project-skills/) 统一维护，按项目安装到 `.agents/skills/<名称>/`。某个项目特有的能力由该项目自行管理。
+
+| 范围 | Skill | 何时使用 |
+|---|---|---|
+| 用户 | karpathy-guidelines | 日常编码与最小变更 |
+| 用户 | python-project-scaffold | 新建 Python 工程、仅接入工作区或明确维护模板 |
+| 用户 | python-project-alignment | 已有工程统一架构，按 audit、plan、apply 指明范围 |
+| 用户 | python-db-engineering | SQLite 或 PostgreSQL 连接、schema、事务、仓储和回滚 |
+| 用户 | project-doc-creator | 系统创建或整理工程指南和运维手册 |
+| 用户 | pyinstaller-packaging | Linux 冻结、宿主动态库、ABI 与启动验收 |
+| 项目选装 | [ai-model-inference](../project-skills/ai-model-inference/SKILL.md) | 有模型推理适配、缓存或加载和释放需求 |
+| 项目选装 | [ui-polish-system](../project-skills/ui-polish-system/SKILL.md) | 有复杂交互、页面视觉或设计系统需求 |
+
+小改动按根规则同步文档。未涉及推理、打包、发布或 UI 时无需启动相应专项。alignment 要求同级 scaffold 0.5.0。选择数据库时按需读取同级 python-db-engineering/assets。其他 Skill 独立使用。
+
+### 为项目安装或更新专项
+
+在规则仓库根指定已有目标。以下示例只安装推理 Skill。仅需界面能力时替换名称，两项都需要时再追加 `--skill ui-polish-system`。
+
+```bash
+python3 -I -B install.py --project /path/to/project --skill ai-model-inference --dry-run
+```
+
+核对目标、已选名称和冲突后去掉 --dry-run。已有同名改动先独立备份并保留本地差异。选装和更新共用命令，未选项不删除。安装只写项目的 .agents，项目登记和更新原件也在该目录。检查目标项目的 Git 策略和新会话发现结果。需要跨项目修改时只改规则仓库源码。项目的具体工厂签名、模型路径、主题和测试入口留在项目规则中。
+
+### 代码与模块边界
+
+- CLI 独立入口采用 `cli/command.py` 中的 `main(argv)` 和模块执行保护。根布局用 `python -m cli.command`，安装布局带完整包名。不创建重复命令入口。
+- HTTP 路由集中登记。单数目录 handler、request、response、middleware 按需分工，协议模型不反向依赖处理器。workflow 编排用例，领域模块拥有规则，bootstrap 负责资源与装配，db 和 store 分管数据库及文件写入。
+- 编码、类型、异常、时间、资源与事务按[代码风格](../skills/python-project-scaffold/references/coding-style.md)核对。存量文件记录基准差异，避免无关重排。
+- 采用目标项目的真实门禁。模板项目按实际包配置 `tool.engineering.modules`、`public` 和 `allowed`。静态检查不能证明动态导入、运行时依赖或跨进程契约。
+
+### 日常代码设计
+
+先从 AGENTS.md 的职责地图定位入口、规则所有者与写入路径，再查架构表。无状态计算保留为函数。具名快照选 dataclass，按值相等的业务值在创建时校验。有业务身份和状态转换时由实体保护规则。用例协调事务，确有多个操作共享依赖时用 Service。Repository 映射持久化，Store 管文件，bootstrap 装配并释放资源。入口映射错误，未知故障保留异常链。
+
+单个回调先用 Callable，有一组相关操作再用最小 Protocol。共享实现和运行期限制都必要时考虑抽象基类。真实算法变体、复杂创建、外部协议转换分别考虑 Strategy、Factory、Adapter。评审时说明删掉抽象会失去的行为。避免重复传回调、空转发与凭类数量判优劣。详见[代码设计](../skills/python-project-scaffold/references/code-design.md)。
+
+### DDD、依赖方向与第二条需求
+
+先读[架构原则](../skills/python-project-scaffold/references/architecture.md)和[职责与依赖方向](../skills/python-project-scaffold/references/module-boundaries.md)。产品配置和架构门禁由目标项目维护。工作区升级只处理本地协作文件。变更已有产品门禁须独立评审。
+
+1. 写明用例、状态、业务不变量、失败结果和数据所有者。先查原模块。相同语义扩展原规则，换协议或介质只增适配器，独立生命周期才拆业务领域。简单规则可用函数，无须生成全部 DDD 模式。
+2. 项目架构表登记能力、公开接口、唯一写入路径、事务及失败验收。入口调用 workflow 或装配入口，workflow 仅依赖领域与契约，bootstrap 注入 db/store。跨域只依赖公开模块。把跨域流程放到用例层，禁止穿透他域私表。
+3. 在 pyproject.toml 的 tool.engineering 下按完整模块名前缀登记 modules，例如 orders 对应 domain:orders。public 列举 orders.public 等允许跨域导入的精确模块。allowed 只能收窄角色方向。分别检查文件、职责模块、业务上下文的有向图，禁止为过关扩大允许列表或排除源码。
+4. 盘点时核对实际代码树与 modules、skipped、excluded，审查所有可能的写入及动态调用。静态检查无法证明 SQL 的实际目标、封装调用、所有动态绑定、未扫描代码与业务语义正确。使用真实入口验证事务、失败保留及新进程回读。风格报告按配置推断，可信项目用 ruff check --show-settings 文件路径核对生效配置。
+5. [合成订单夹具](../skills/python-project-scaffold/tests/fixtures/orders/)依次演示登记与查询、独立履约、取消及状态迁移。[专项测试](../skills/python-project-scaffold/tests/order_sample.py)在临时工程验证三轮数据、写后回滚和新进程回读。普通项目只生成可替换的标签示例。
+
+```text
+在现有订单项目新增履约能力。先查订单公开接口、数据所有权与原架构门禁。
+由 workflow 协调订单查询和发货，履约只写自己的记录。禁止直接改订单表。
+保留原 CLI、HTTP 和存量订单，登记职责、公开契约和依赖。
+验证未知订单、重复发货、成功回读及订单原件，定向检查领域依赖和风格。
+后续接入取消时，由订单决定合法状态，发货和状态保存共用事务。保留旧数据并注入写后故障验证回滚。
+```
+
+## 4. 新建项目与存量迁移
+
+### 新建 Python 项目
+
+在目标空仓启动 Codex，按自己的需求替换项目名、首条业务链和验收条件。
+
+```text
+使用 $python-project-scaffold 在当前空仓初始化 orders，Python 3.12、uv、根布局。
+首条业务链为订单登记与查询。用 $python-db-engineering 选择 SQLite。
+先预览，再初始化工程和本地工作区。替换示例逻辑，按需建立 cli、bootstrap、workflow、领域与 db。
+验证正常登记、重复登记保护、失败回滚和新进程回读。运行依赖门禁和 Ruff。
+同步 README、架构说明、必要测试与任务检查点。不要复制其他项目的历史。
+```
+
+手动方式在空目录运行。每次先预览，检查差异后再执行对应写入行。工作区初始化需要已创建的项目。
+
+```bash
+KIT="$HOME/.agents/skills/python-project-scaffold"
+python3 -B "$KIT/scripts/init_project.py" --target "$PWD" --name orders --python 3.12 --layout root --features cli,workflow,sqlite --dry-run
+python3 -B "$KIT/scripts/init_project.py" --target "$PWD" --name orders --python 3.12 --layout root --features cli,workflow,sqlite
+python3 -B "$KIT/scripts/init_workspace.py" --target "$PWD" --dry-run
+python3 -B "$KIT/scripts/init_workspace.py" --target "$PWD"
+```
+
+必选 cli 和 workflow。按实际需求增加 api 或 fastapi、sqlite 或 postgresql。选择数据库时使用相邻的数据库 Skill。替换示例逻辑和测试，验证首条真实业务链。
+
+依赖可用时按生成项目的 README 安装并执行检查。以下命令用于尚未替换的根布局示例。
+
+```bash
+uv sync --group dev
+uv run python -m cli.command " demo "
+uv run python -m unittest discover -s tests
+uv run ruff format --check .
+uv run ruff check .
+```
+
+新模板把 tests/test_architecture.py 作为默认产品门禁入口。unittest 或 pytest 任选其一。仅排障时单跑检查器。静态检测到测试文件不能证明执行成功。
+
+### 已有项目分三次执行
+
+```text
+$python-project-alignment audit 当前仓库，只读盘点订单登记链。列出入口、实际责任、调用者、依赖、数据写入、风格差异、风险与保留项。不要修改文件。
+```
+
+```text
+$python-project-alignment plan 仅规划订单登记链。复用或创建 plan/active/project-alignment.md 并登记索引。写清现有行为、验证、停止条件和回退。
+```
+
+```text
+$python-project-alignment apply 仅执行已确认的订单登记链迁移。保留公开入口、退出码和数据契约。比对成功、失败与回读，异常时停止该步并保护并行修改。
+```
+
+audit 分开报告必须修复、建议调整、待确认的特例和无法静态验证的行为。重复回调和原样转发属于评审线索，确认事务、授权和适配价值后再决定。硬性边界违规继续阻断。
+
+只接入协作规则时，可明确要求“仅盘点现有 AGENTS、Plan 与验证入口，预览缺失项，保留业务代码、依赖、配置和历史”。不要在存量仓运行空仓初始化。只读盘点命令为 `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"`，仅 audit 是脚本，plan 和 apply 是交给 Skill 的工作模式。对齐期间先记录旧有诊断，新增文件须通过，修改文件不得增加问题。完整声明角色、公开面和允许表后才加 `--check`。
+
+### 仅增加本地工程协作
+
+```text
+使用 $python-project-scaffold 仅补当前项目工作区。先预览冲突，保留 AGENTS.md、Git 策略、原计划、业务代码、依赖和测试。检查索引与显式续接。
+```
+
+```bash
+KIT="$HOME/.agents/skills/python-project-scaffold"
+python3 -I -B "$KIT/scripts/init_workspace.py" --target "$PWD" --dry-run
+python3 -I -B "$KIT/scripts/init_workspace.py" --target "$PWD"
+python3 -I -B plan/tools/check.py
+```
+
+首次安装需有 README.md、AGENTS.md 或 pyproject.toml。检查版本、来源、add、keep、update、move、conflict、protected 和 missing。仅接入工作区时只写 plan。保留原根文件、产品测试与 Git 策略，另查 plan 是否已本地排除。无清单且存在不一致的同名文件时先备份比对。已有项目显式运行 pytest tests，单独选择 plan/tests。新模板已设置 pytest 的 testpaths。
+
+普通模板带 dependency-check，从根执行 `python3 -I -B plan/tools/inspect_project.py --target .` 盘点，核对实际源码范围、角色、公开面和依赖后再加 --check。空扫描、未配规则均不能作为门禁通过。
+
+### 本地维护和升级
+
+```bash
+KIT="$HOME/.agents/skills/python-project-scaffold"
+python3 -I -B plan/tools/workspace.py status
+python3 -I -B plan/tools/workspace.py check
+python3 -I -B plan/tools/workspace.py upgrade --dry-run
+python3 -I -B plan/tools/workspace.py repair --dry-run
+python3 -I -B plan/tools/workspace.py export --target /独立空目录 --dry-run
+```
+
+status 查看版本和摘要偏差，check 另核对导航。两者无须联网或安装 Skill。写操作检查来源与预览，核对回退原件后去掉 --dry-run。repair 只补同版本清单中缺失的工具，保留手改文件。export 只生成空白 plan。默认来源为用户级 scaffold，可信离线目录可用 --kit 指定。 版本路径和中断恢复按[工作区维护](../skills/python-project-scaffold/references/workspace.md)执行。禁止手改版本号或删除迁移日志。
+
+## 5. 验证与留存
+
+任务分级和验证等级独立选择。执行前写明验证级别、风险、已有证据、待补项和排除范围。
+
+| 等级 | 适用情况 | 例子 |
+|---|---|---|
+| L0 | 文档或规则变化 | 路径、引用、差异、收据与命令核查 |
+| L1 | 可独立验证的实现 | 受影响的单测、组件、类型或依赖检查 |
+| L2 | 工程、写入、迁移和任务状态 | 隔离夹具，核对成功、典型失败、实际产物和回滚 |
+| L3 | 已明确授权的专项 | 先定义平台、输入、轮次、指标和停止条件 |
+
+按失效点选测。同一候选、输入、环境和断言已覆盖时引用原证据。脚本路径、配置或输入变化要重新判断。区分实测、复用、枚举、跳过、失败和未执行。失败覆盖当前收据。先定位首因，修复后只重验受影响范围。
+
+运行结束等待子进程退出，仅回收有归属标记的本轮工作区。正式交付、回退材料、受保护的模型、原件、用户工程、成品、历史原库和共享归档不按大小清理。业务测试随业务实现维护。
+
+## 6. 换机器与新克隆
+
+1. 先读已提交的 README、AGENTS.md、源码和正式文档，核对当前提交、未提交差异、所选 Python 和工具版本。只对明确可信的本地脚本执行命令。
+2. 新工作区只需要通用模板、必要的项目规则和选定工具。不要复制其他项目的 plan/active、areas、archive、收据、临时区、模型、凭据、信任或发布授权。
+3. 在新机器克隆或复制已审阅的规则仓库，在仓库根目录先执行 `python3 -I -B install.py --dry-run`，再用 `python3 -I -B install.py` 安装。新开会话核对发现范围。切回目标项目，按第 4 节检查工作区或补缺。
+4. 离线分发可在来源机设 `KIT="$HOME/.agents/skills/python-project-scaffold"`，再运行 `python3 -I -B "$KIT/scripts/init_workspace.py" --target /空目录 --export --dry-run`。核对后去掉 --dry-run，仅将导出目录里的 plan 复制至无同名冲突的目标根。运行只读 list、check 并检查普通产品入口。生成后无需访问 Skill。已有同名目录时按第 4 节补缺。
+5. 同项目私有备份另存 manifest.json，含 project、source 和 files。files 是 plan、tests、verification 下经过审阅的相对文件名到 SHA-256 的映射，不含工具、受管模板和生成清单。独立保管清单摘要。先隔离试恢复再合入，避免把空索引覆盖到真实任务上。缺原始私有文件时不能重建历史或项目专属 runner。
+
+```bash
+KIT="$HOME/.agents/skills/python-project-scaffold"
+python3 -I -B "$KIT/scripts/init_workspace.py" --target "$PWD" --backup /已审阅备份 --project 项目标识 --source 来源 --sha256 清单摘要 --dry-run
+```
+
+在隔离位置确认备份身份、来源、冲突和历史内容后再移除预览参数。恢复历史先核对[备份格式](../skills/python-project-scaffold/references/workspace.md)。未经核实的归档不能直接覆盖项目。
+
+## 7. 目录与迁移范围
+
+| 目标 | 职责与复制边界 |
+|---|---|
+| `plan/tools/`、`plan/tests/` | Session 显式读取、计划只读检查及其测试，从同版本模板生成 |
+| `plan/templates/`、`plan/docs/` | 空任务、能力、归档模板及项目本地约束 |
+| `plan/verification/` | 工程协作验收指南与项目自己的结果。按需另设专项探针 |
+| `tests/` | 项目产品测试。项目专属验收器按实际情况独立维护 |
+| 各 Skill 内的 `tests/` | 在所属 Skill 验证脚手架、迁移、架构规则和工作区恢复 |
+| `python-project-scaffold/assets/workspace/` | 只分发空白规则与必要工具。项目数据与历史单独管理 |
+
+### 迁移后如何选取要复制的内容
+
+| 场景 | 复制或生成什么 | 不带入目标的内容 |
+|---|---|---|
+| 同机新项目 | 调用 `$python-project-scaffold`，选项目类型和首条用例，由它先预览再生成 | 参考仓库的整个 plan、业务历史、个人配置 |
+| 已有仓库只补协作文件 | 明确要求 scaffold 使用 workspace 模式，仅补缺失的协作模板与工具 | 业务代码、原依赖、已有任务和定制规则 |
+| 存量项目统一实现 | 使用 `$python-project-alignment`，共享 scaffold 的只读检查器 | 一次性全仓覆盖或批量重命名 |
+| 新机器 | 获取可信的规则仓库并执行安装器。项目专属文件从各自备份恢复 | 失效软链接、凭据、信任配置与旧库绝对路径 |
+| 离线手动分发 | 从已验证的同版模板导出空白工作区，核对清单并在目标根增量合并 | 未渲染占位符、其他仓库的 areas、archive、reports、work |

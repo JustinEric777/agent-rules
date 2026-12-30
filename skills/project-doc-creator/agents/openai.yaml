@@ -1,0 +1,4 @@
+interface:
+  display_name: "项目文档"
+  short_description: "编写或系统修订工程指南与运维手册"
+  default_prompt: "使用 $project-doc-creator 编写或审查工程指南。依据实际代码、配置、命令和验收收据核对读者能否完成对应任务。"

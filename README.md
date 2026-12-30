@@ -1,0 +1,83 @@
+# Agent Rules
+
+简体中文 · [English](README.en.md) · [工程协作手册](docs/engineering-workspace-rules.md)
+
+在一个仓库维护 6 个用户级 Skill、2 个可选项目级 Skill、Python 工程规范、项目骨架、Plan 与 Session 工具。每台机器安装一次，每个项目按需接入。业务源码、项目专用 Skill、真实任务和验证记录保留在各自的项目中。
+
+## 一条命令安装或更新
+
+将本仓库独立克隆到可信目录，在仓库根目录以当前开发用户运行。适用于 Linux、Python 3.11–3.13，安装只需标准库。
+
+```bash
+python3 -I -B install.py
+```
+
+可先用 `python3 -I -B install.py --dry-run` 核对差异。安装器读取当前工作树，包括未提交修改。安装后新开会话确认 Skill 来源。避免以 sudo 运行或把仓库放在 Skill 发现目录中。
+
+| 返回值 | 处理方式 |
+|---|---|
+| `add` | 复制登记的目录到 `~/.agents/skills/` |
+| `keep` | 内容一致。首次登记摘要到 `~/.agents/.agent-rules.json`，之后无变化则跳过写入 |
+| `update` | 仅替换与上次登记一致的副本。旧版和登记记录保存在输出的 `~/.agents/.agent-rules-*/previous/` |
+| `conflict` | 整批停止。先备份并比对本地改动，合并到源码或将定制目录移出发现范围，重新预览 |
+
+安装器有互斥与失败回退，按目录切换。预览会提示可能的降级。写入前请确认来源版本，安装器允许回退。中断后先停止并行写入，核对 new、previous、用户目录和记录，恢复匹配的目录与登记记录，再预览。保留其他 Skill、项目和授权配置。
+
+## 按项目选择专项 Skill
+
+默认安装只更新六个用户级 Skill。以下两项独立按需选择，安装到目标项目的 `.agents/skills/`。项目路径替换为实际根目录，单装时只保留所需的一组 `--skill 名称`。先预览再写入。
+
+- [ai-model-inference](project-skills/ai-model-inference/SKILL.md) 适合模型推理适配、注册、缓存和资源生命周期。静态检查器仅适用于匹配的工程布局。
+- [ui-polish-system](project-skills/ui-polish-system/SKILL.md) 适合页面级视觉、交互、响应式和设计系统评审，复用现有品牌与组件。
+
+```bash
+python3 -I -B install.py --project /path/to/project --skill ai-model-inference --skill ui-polish-system --dry-run
+python3 -I -B install.py --project /path/to/project --skill ai-model-inference --skill ui-polish-system
+```
+
+项目需要已有 Git、README.md、AGENTS.md、pyproject.toml 或 package.json。安装位置由 `--project` 明确指定，重复执行同一命令更新所选项。项目独立记录摘要到 `.agents/.agent-rules.json`。未选择的 Skill 保持原样。已有同名定制先备份、比对并迁移项目差异，冲突时整批停止。按项目自行检查 Git 忽略策略。该操作不写用户目录或接入 Plan。
+
+## 在业务项目中使用
+
+- **空仓**　告诉 Codex「使用 $python-project-scaffold，从第一条实际用例初始化 Python 工程和协作工作区，先预览」。
+- **存量项目**　用 `$python-project-alignment audit` 只读盘点。选定一条业务链后按 plan、apply 迁移，保护原入口、数据与测试。
+- **只接入 Plan**　在已有 README.md、AGENTS.md 或 pyproject.toml 的项目根目录执行以下命令。预览通过后再写入。
+
+```bash
+S="$HOME/.agents/skills/python-project-scaffold"
+python3 -I -B "$S/scripts/init_workspace.py" --target "$PWD" --dry-run
+python3 -I -B "$S/scripts/init_workspace.py" --target "$PWD"
+python3 -I -B plan/tools/workspace.py check
+python3 -I -B plan/tools/session.py list
+```
+
+已有工作区先看 `python3 -I -B plan/tools/workspace.py status`。仅在要升级时运行 `python3 -I -B plan/tools/workspace.py upgrade --dry-run`，核对后去掉预览参数。安装 Skill 和升级项目是两个独立操作。当前工作区模板为 [0.5.0](skills/python-project-scaffold/assets/VERSION)。[版本迁移、补缺、导出和恢复](skills/python-project-scaffold/references/workspace.md) · [显式续接](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
+
+## 只维护一个来源
+
+| 源码 | 职责 |
+|---|---|
+| [python-project-scaffold](skills/python-project-scaffold/SKILL.md) | [规范](skills/python-project-scaffold/references/)、[工程模板](skills/python-project-scaffold/assets/project/)、[Plan 脚本与测试](skills/python-project-scaffold/assets/workspace/plan/)、[初始化和升级](skills/python-project-scaffold/scripts/init_workspace.py) |
+| [python-project-alignment](skills/python-project-alignment/SKILL.md) | 存量审计与渐进迁移，复用相邻同版 scaffold |
+| [python-db-engineering](skills/python-db-engineering/SKILL.md) | 独立维护 SQLite、PostgreSQL 资产，生成数据库模块时供 scaffold 使用 |
+| [karpathy-guidelines](skills/karpathy-guidelines/SKILL.md) | 编码与评审 |
+| [project-doc-creator](skills/project-doc-creator/SKILL.md) | 工程文档 |
+| [pyinstaller-packaging](skills/pyinstaller-packaging/SKILL.md) | 冻结打包、宿主依赖与运行验证 |
+
+通用修改从本仓库开始。用户安装目录和项目受管文件由工具更新。模板中的订单夹具供专项测试，普通生成工程仅含可替换示例。仓库不收录真实业务、历史收据、模型、凭据、生产配置或项目验收器。
+
+## 收录边界
+
+[distribution.txt](distribution.txt) 按相对路径列出允许分发的文件。新增文件先审查再登记。Git 忽略不能替代磁盘检查。提交前运行下方测试，另行审阅实际差异、未跟踪文件和第三方授权。扫描只能识别已知特征。
+
+[订单夹具](skills/python-project-scaffold/tests/fixtures/orders/)随 Skill 安装，仅供三轮回归。普通项目只得到可替换的标签示例与所选数据库资产。仅接入 Plan 时只写协作文件。目标项目的业务代码、配置、历史和收据由各项目保管。
+
+## 维护与验收
+
+预览会列出来源版本、已安装的工作区模板版本和各 Skill 内容状态。发现可能降级或版本未知时先核实来源。同版也可能有内容更新。仓库测试比较 Git 和磁盘，离线副本跳过 Git 元数据检查。安装器独立检查 Skill 分发范围，不需要 Git。
+
+```bash
+python3 -I -B -m unittest discover -s tests -v
+```
+
+测试使用临时 HOME，覆盖安装、幂等、更新、冲突、互斥、故障回退与断开来源后的空白工作区。可选 pytest 默认只发现根 tests。变更模板时根据 [scaffold](skills/python-project-scaffold/SKILL.md) 选择专项测试。提交前检查文件范围、敏感信息和第三方授权，变更受管文件时同步版本、迁移和回退。维护约定见 [AGENTS.md](AGENTS.md)。

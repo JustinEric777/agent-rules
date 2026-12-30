@@ -1,0 +1,19 @@
+"""Run the product snapshot once under either unittest or pytest."""
+
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+
+class Architecture(unittest.TestCase):
+    def test_dependency_boundaries(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        script = root / "tests/architecture/inspect_project.py"
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", script, "--target", root, "--check"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

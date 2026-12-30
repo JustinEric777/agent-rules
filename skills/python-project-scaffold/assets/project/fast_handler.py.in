@@ -1,0 +1,12 @@
+from fastapi import HTTPException
+
+from @api.request.labels import LabelRequest
+from @api.response.labels import LabelResult
+from @workflow.labels import normalize
+
+
+async def create_label(body: LabelRequest) -> LabelResult:
+    try:
+        return LabelResult(label=normalize(body.label))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="empty label") from exc

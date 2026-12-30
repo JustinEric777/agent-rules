@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class Shipments(Protocol):
+    def exists(self, key: str) -> bool: ...
+    def record(self, key: str) -> None: ...

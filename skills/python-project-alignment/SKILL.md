@@ -1,0 +1,18 @@
+---
+name: python-project-alignment
+description: "明确要求将已有 Python 工程的架构、模块边界或代码风格对齐到统一规范时使用。支持只读 audit、迁移 plan、按授权分步 apply。局部修复无需启动迁移。"
+---
+
+# 存量项目逐链对齐
+
+核对本 Skill 的 assets/VERSION 与相邻 python-project-scaffold 的 assets/VERSION 一致，读取其 references/architecture.md 与 references/engineering.md。缺少同版工具时仅给出人工盘点范围，暂停 apply。使用绝对路径指定目标和工具。先读目标规则、现有调用者与公开契约。未指定模式只做 audit，禁止用初始化器覆盖已有项目。
+
+1. **audit**　运行 `python -I -B /本Skill/scripts/audit.py --target /项目` 进行静态盘点。核对输出、配置、CI、普通入口与持久化写入位置。只读源码，避免启动应用、导入目标模块或写入报告。输出路径、责任、建议位置、调用者、风险、必须调整或保留的差异表。标记动态依赖、未配置门禁和未验证契约。
+2. **plan**　仅复用或创建目标 plan/active/project-alignment.md 并登记 plan/README.md。选择一条链，记录基线、迁移顺序、通过和停止条件、回退来源、授权和检查点。保留既有任务和并行改动。无需改源码。
+3. **apply**　只对明确允许的链执行。先用隔离夹具记录 API 路径和错误、CLI 退出码及输出、数据保留、任务或构建入口等实际相关契约。备查受影响文件内容和摘要。按入口、协议、用例、领域与适配器逐层迁移。同步调用者、脚本、测试、文档与依赖表。公开契约未获授权不得破坏。按项目配置运行最小测试和风格检查，已有门禁优先。配置了 tool.engineering.allowed 时给盘点命令加 --check。对比成功、失败和实际数据。异常时停止该步，只恢复能确认是本轮修改的内容，保留并行变更。验收后再进入下一条链。
+
+交付区分原样保留、已迁移、未验证和阻塞项。普通代码格式修复不触发全仓迁移。
+
+同版 references/code-design.md 指导函数、实体、用例与适配器取舍。references/module-boundaries.md 决定归属，references/coding-style.md 决定风格。audit 将 roles、public、callers、possible_writes、manual_review、style 和 CI 线索与真实入口逐一比对。区分配置推断、实测和未知。先列旧版 allowed 缺失的模块与公开面，确认后再改配置。核对受信文件的 Ruff 有效设置和原诊断，新增文件全过，修改文件无新增问题。禁止放宽依赖、排除源码或重排全仓来消除报告。仅 audit 有脚本，plan 和 apply 是分步协作指令。第二条业务链逐项核实公开操作、原数据保留和唯一写入方。
+
+审计时结合代码设计文档解释重复回调和原样转发提示。核对依赖生命周期、状态归属、职责集中、重复业务规则与契约保护。没有实际收益时保留简单函数或适配器。提示和类的数量不改变门禁结论。architecture_tests 仅表示检测到可能的测试文件和同源快照，执行前需确认项目测试框架和真实发现范围。已有等效门禁时优先复用。

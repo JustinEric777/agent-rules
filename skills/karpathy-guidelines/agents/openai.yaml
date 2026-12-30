@@ -1,0 +1,4 @@
+interface:
+  display_name: "Karpathy Guidelines"
+  short_description: "Keep coding changes simple, explicit, and well-verified."
+  default_prompt: "Use karpathy-guidelines when writing, reviewing, debugging, refactoring, or planning code changes that need conservative engineering judgment and focused verification."

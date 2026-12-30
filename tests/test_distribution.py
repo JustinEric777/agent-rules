@@ -1,0 +1,395 @@
+"""Compare the working tree, Git's publishable paths and the actual installers."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import install  # noqa: E402
+
+
+def git_paths(root, *args):
+    data = subprocess.check_output(["git", "-C", root, *args, "-z"])
+    return {os.fsdecode(p) for p in data.split(b"\0") if p}
+
+
+def check_git(root):
+    disk = install.check_tree(root)
+    files = git_paths(root, "ls-files", "--cached", "--others", "--exclude-standard")
+    if files != disk:
+        raise ValueError(f"Git 与磁盘不一致 {min(files ^ disk)}")
+    staged = git_paths(root, "diff", "--cached", "--name-only", "--no-renames")
+    changed = git_paths(root, "diff", "--name-only", "--no-renames")
+    conflicts = git_paths(root, "ls-files", "--unmerged")
+    if conflicts or staged & changed:
+        raise ValueError("存在冲突或暂存后继续修改的文件，请核对索引")
+    return disk
+
+
+def snapshot(root):
+    return {
+        str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()
+    }
+
+
+class DistributionTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="agent rules ")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.repo = self.root / "export"
+        self.env = dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1")
+        for name in sorted(install.check_tree(ROOT)):
+            dest = self.repo / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, dest)
+        self.kit = self.repo / "skills" / install.SKILLS[0]
+
+    def invoke(self, *args, fail=False, cwd=None):
+        result = subprocess.run(
+            [sys.executable, "-B", *args],
+            cwd=cwd or self.home,
+            env=self.env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode != 0, fail, result.stderr)
+        return result.stderr if fail else result.stdout + result.stderr
+
+    def denied(self, reason):
+        for flags in (["--dry-run"], []):
+            error = self.invoke("-I", self.repo / "install.py", *flags, fail=True)
+            self.assertIn(reason, error)
+            self.assertNotIn("SYNTHETIC_CANARY", error)
+            self.assertFalse((self.home / ".agents").exists())
+
+    def test_disk_and_documentation(self):
+        self.assertEqual(install.check_tree(self.repo), install.approved(ROOT))
+        zh, en = [
+            (self.repo / name).read_text() for name in ("README.md", "README.en.md")
+        ]
+        self.assertEqual(*[re.findall(r"```bash(.*?)```", s, re.S) for s in (zh, en)])
+        for name in install.ROOT_FILES:
+            if name.endswith(".md"):
+                page = self.repo / name
+                for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
+                    if "://" not in link:
+                        target = (page.parent / link.split("#")[0]).resolve()
+                        self.assertTrue(
+                            target.is_relative_to(self.repo) and target.exists(), name
+                        )
+        for name in ("plan/active/history.md", "docs/private.yml", "data.sqlite"):
+            path = self.repo / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.touch()
+            with self.assertRaisesRegex(ValueError, "未登记"):
+                install.check_tree(self.repo)
+            path.unlink()
+            if name.startswith("plan/"):
+                path.parent.rmdir()
+                path.parent.parent.rmdir()
+        install.check_tree(self.repo)
+
+    @unittest.skipUnless((ROOT / ".git").exists(), "offline copy without Git metadata")
+    def test_git_candidate(self):
+        self.assertEqual(check_git(ROOT), install.approved(ROOT))
+
+    @unittest.skipUnless(shutil.which("git"), "Git not installed")
+    def test_git_ignored_input(self):
+        subprocess.run(["git", "init", "-q", self.repo], check=True, env=self.env)
+        ignore = self.repo / ".gitignore"
+        original = ignore.read_text()
+        ignore.write_text(original + "\n**/assets/project/*.in\n")
+        with self.assertRaisesRegex(ValueError, "Git 与磁盘不一致"):
+            check_git(self.repo)
+        ignore.write_text(original)
+        check_git(self.repo)
+
+    def test_fail_before_install(self):
+        for path in (
+            self.kit / "business.py",
+            self.kit / "private.yaml",
+            self.kit / ".env",
+        ):
+            path.write_text("SYNTHETIC_CANARY")
+            self.denied("未登记文件")
+            path.unlink()
+        cache = self.kit / "__pycache__"
+        cache.mkdir()
+        (cache / "settings.yaml").write_text("SYNTHETIC_CANARY")
+        self.denied("异常缓存文件")
+        (cache / "settings.yaml").unlink()
+        cache.rmdir()
+        listing = self.repo / "distribution.txt"
+        original_list = listing.read_text()
+        listing.write_text(
+            "".join(
+                sorted(
+                    original_list.splitlines(True)
+                    + [
+                        f"skills/{install.SKILLS[0]}/assets/workspace/plan/active/history.md\n"
+                    ]
+                )
+            )
+        )
+        self.denied("不允许的分发路径")
+        listing.write_text(original_list)
+        extra = self.repo / "skills/unreviewed"
+        extra.mkdir()
+        self.denied("未登记目录")
+        extra.rmdir()
+        page = self.kit / "SKILL.md"
+        original = page.read_bytes()
+        page.unlink()
+        page.symlink_to(self.home)
+        self.denied("链接或挂载")
+        page.unlink()
+        page.write_bytes(original)
+        for name, marker in (
+            ("scripts/common.py", "api_key" + ' = "SYNTHETIC_CANARY"'),
+            ("assets/project/labels.py.in", "environment" + ": production"),
+            (
+                self.repo / "skills/python-project-alignment/agents/openai.yaml",
+                "password" + ": SYNTHETIC_CANARY",
+            ),
+            ("references/engineering.md", "/ho" + "me/SYNTHETIC_CANARY/local"),
+        ):
+            file = self.kit / name
+            data = file.read_bytes()
+            file.write_text(marker)
+            self.denied("疑似私有内容")
+            file.write_bytes(data)
+        template = self.kit / "assets/workspace/plan/templates/task.md"
+        template.unlink()
+        self.denied("缺少分发文件")
+        shutil.copy2(ROOT / template.relative_to(self.repo), template)
+        self.invoke("-I", self.repo / "install.py", "--dry-run")
+
+    def test_offline_install_and_generated_project(self):
+        (self.kit / "__pycache__").mkdir()
+        (self.kit / "__pycache__/cache.pyc").touch()
+        expected = {
+            name.removeprefix("skills/")
+            for name in install.approved(ROOT)
+            if name.startswith("skills/")
+        }
+        result = json.loads(self.invoke("-I", self.repo / "install.py"))
+        self.assertEqual(set(result["skills"].values()), {"add"})
+        installed = self.home / ".agents/skills"
+        self.assertEqual(
+            snapshot(installed),
+            {f: (self.repo / "skills" / f).read_bytes() for f in expected},
+        )
+        self.repo.rename(self.root / "detached-source")
+        scripts = installed / install.SKILLS[0] / "scripts"
+        project = self.root / "minimal"
+        project.mkdir()
+        self.invoke(
+            scripts / "init_project.py",
+            "--target",
+            project,
+            "--name",
+            "minimal",
+            "--python",
+            "3.12",
+            "--features",
+            "cli,workflow",
+        )
+        product = snapshot(project)
+        self.invoke("-I", scripts / "init_workspace.py", "--target", project)
+        files = snapshot(project)
+        self.assertEqual(
+            product, {k: v for k, v in files.items() if not k.startswith("plan/")}
+        )
+        self.assertFalse(
+            any(
+                k.startswith(
+                    (
+                        "orders/",
+                        "fulfillment/",
+                        "db/",
+                        "plan/active/",
+                        "plan/archive/",
+                        "plan/areas/",
+                    )
+                )
+                or "fixtures/" in k
+                for k in files
+            )
+        )
+        for name, data in files.items():
+            if name.endswith((".py", ".sql")):
+                self.assertNotRegex(
+                    data,
+                    rb"(?i)\b(?:order_states|shipments|OrderState|register_order)\b",
+                )
+        installed.rename(self.root / "detached-skills")
+        self.invoke("-I", project / "plan/tools/workspace.py", "check", cwd=project)
+        output = self.invoke(
+            "-m", "unittest", "discover", "-s", "tests", "-v", cwd=project
+        )
+        self.assertRegex(output, r"test_dependency_boundaries .*? \.\.\. ok")
+        self.assertIn("demo", self.invoke("-m", "cli.command", " demo ", cwd=project))
+
+    def test_compatibility_and_preview(self):
+        alignment = self.repo / "skills" / install.SKILLS[1]
+        required = alignment / "assets/VERSION"
+        audit = alignment / "scripts/audit.py"
+        current = required.read_text().strip()
+        required.unlink()
+        self.denied("缺少分发文件")
+        audit.write_text(audit.read_text() + f'\n# legacy != "{current}"\n')
+        for version in ("0.0.0", current + "#comment"):
+            required.write_text(version)
+            self.denied("版本不匹配")
+            self.assertIn(
+                "matching", self.invoke("-I", audit, "--target", self.home, fail=True)
+            )
+        required.write_text(current)
+        self.invoke("-I", self.repo / "install.py")
+        kit = self.home / ".agents/skills" / install.SKILLS[0]
+        for version, expected in (("99.0.0", "downgrade"), ("?", "unknown")):
+            (kit / "assets/VERSION").write_text(version)
+            before = snapshot(self.home)
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", self.repo / "install.py", "--dry-run"],
+                capture_output=True,
+                text=True,
+                env=self.env,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(json.loads(result.stdout)["version_change"], expected)
+            self.assertIn("警告", result.stderr)
+            self.assertEqual(snapshot(self.home), before)
+
+    def test_explicit_project_install(self):
+        project = self.root / "frontend"
+        project.mkdir()
+        (project / "package.json").write_text("{}")
+        source = self.repo / "project-skills"
+        ai, ui = install.PROJECT_SKILLS
+        cmd = ["-I", self.repo / "install.py"]
+        target = ["--project", project]
+        for flags in [
+            target,
+            ["--skill", ai],
+            [*target, "--skill", install.SKILLS[0]],
+            ["--project", self.home, "--skill", ui],
+            ["--project", self.repo, "--skill", ai],
+        ]:
+            self.invoke(*cmd, *flags, fail=True)
+        self.assertFalse((project / ".agents").exists())
+        entry = [*cmd, *target, "--skill"]
+        before = snapshot(project)
+        self.invoke(*entry, ui, "--dry-run")
+        self.assertEqual(snapshot(project), before)
+        local = project / ".agents"
+        dest = local / "skills"
+        first = json.loads(self.invoke(*entry, ui))
+        self.assertEqual(first["scope"], "project")
+        self.assertEqual(first["skills"], {ui: "add"})
+        self.assertEqual({p.name for p in dest.iterdir()}, {ui})
+        self.assertEqual(snapshot(dest / ui), snapshot(source / ui))
+        combined = [*entry, ai, "--skill", ui]
+        self.assertEqual(
+            json.loads(self.invoke(*combined))["skills"], {ai: "add", ui: "keep"}
+        )
+        state = local / install.STATE
+        self.assertEqual(set(json.loads(state.read_text())), {ui, ai})
+        self.assertEqual(snapshot(dest / ai), snapshot(source / ai))
+        stamp = state.stat().st_mtime_ns
+        self.assertEqual(json.loads(self.invoke(*entry, ai))["record"], "keep")
+        self.assertEqual(stamp, state.stat().st_mtime_ns)
+        updated = source / ui / "SKILL.md"
+        updated.write_text(updated.read_text() + "\nRevision.\n")
+        ui_before = snapshot(dest / ui)
+        page = dest / ai / "SKILL.md"
+        old = page.read_bytes()
+        page.write_text("local customization")
+        self.invoke(*combined, fail=True)
+        self.assertEqual(snapshot(dest / ui), ui_before)
+        self.assertEqual(page.read_text(), "local customization")
+        output = self.invoke(*entry, ui)
+        result, end = json.JSONDecoder().raw_decode(output)
+        self.assertEqual(result["skills"], {ui: "update"})
+        backup = next(local.glob(".agent-rules-*/previous"))
+        self.assertIn(str(backup), output[end:])
+        self.assertEqual(snapshot(backup / ui), ui_before)
+        self.assertEqual(snapshot(dest / ui), snapshot(source / ui))
+        self.assertEqual(page.read_text(), "local customization")
+        page.write_bytes(old)
+        self.assertEqual(json.loads(self.invoke(*combined))["record"], "keep")
+        self.assertEqual(set(json.loads(state.read_text())), {ui, ai})
+        self.assertFalse((self.home / ".agents").exists())
+        self.assertEqual((project / "package.json").read_text(), "{}")
+        self.assertEqual(
+            set(p.name for p in project.iterdir()), {"package.json", ".agents"}
+        )
+        for name in (ui, ai):
+            page = dest / name / "SKILL.md"
+            for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
+                if "://" not in link:
+                    file = (page.parent / link).resolve()
+                    self.assertTrue(file.is_relative_to(page.parent) and file.is_file())
+        # A second project can select the other skill without inheriting the first.
+        other = self.root / "inference"
+        other.mkdir()
+        (other / "pyproject.toml").touch()
+        self.invoke(*cmd, "--project", other, "--skill", ai)
+        self.assertEqual({p.name for p in (other / ".agents/skills").iterdir()}, {ai})
+
+    def test_project_model_checker(self):
+        root = self.root / "sample"
+        module = root / "src/model"
+        module.mkdir(parents=True)
+        (root / "README.md").touch()
+        ai = install.PROJECT_SKILLS[0]
+        self.invoke("-I", self.repo / "install.py", "--project", root, "--skill", ai)
+        checker = root / ".agents/skills" / ai / "scripts/validate_model_module.py"
+        args = ["-I", checker, "--project-root", root, "--model-dir", "src/model"]
+        (module / "registry.py").write_text("raise RuntimeError('never import')\n")
+        (module / "base.py").write_text(
+            "class BaseInference:\n"
+            + "".join(
+                f"    def {name}(self): pass\n"
+                for name in (
+                    "load_model",
+                    "unload_model",
+                    "preprocess",
+                    "predict",
+                    "postprocess",
+                    "run",
+                )
+            )
+        )
+        (module / "factory.py").write_text(
+            "assert issubclass(adapter, BaseInference)\n"
+        )
+        (module / "loader.py").write_text(
+            "adapter.load_model()\nadapter.unload_model()\n"
+        )
+        adapter = module / "adapter.py"
+        adapter.write_text(
+            "class Adapter(BaseInference):\n    def predict(self): pass\n"
+        )
+        failed = subprocess.run(
+            [sys.executable, *args], text=True, capture_output=True, env=self.env
+        )
+        self.assertEqual(failed.returncode, 1)
+        self.assertIn("postprocess", failed.stdout)
+        adapter.write_text(
+            adapter.read_text()
+            + "    def preprocess(self): pass\n    def postprocess(self): pass\n"
+        )
+        before = snapshot(root)
+        self.invoke(*args)
+        self.assertEqual(snapshot(root), before)

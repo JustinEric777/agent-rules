@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS items (
+    item_id TEXT PRIMARY KEY NOT NULL,
+    label TEXT NOT NULL
+);
