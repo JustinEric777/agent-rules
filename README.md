@@ -2,7 +2,7 @@
 
 简体中文 · [English](README.en.md) · [工程协作手册](docs/engineering-workspace-rules.md)
 
-在一个仓库维护 6 个用户级 Skill、2 个可选项目级 Skill、Python 工程规范、项目骨架、Plan 与 Session 工具。每台机器安装一次，每个项目按需接入。业务源码、项目专用 Skill、真实任务和验证记录保留在各自的项目中。
+在一个仓库维护 6 个用户级 Skill、4 个可选项目级 Skill、Python/Go/前端工程规范、项目骨架、Plan 与 Session 工具。每台机器安装一次，每个项目按需接入。业务源码、项目专用 Skill、真实任务和验证记录保留在各自的项目中。
 
 ## 一条命令安装或更新
 
@@ -25,23 +25,32 @@ python3 -I -B install.py
 
 ## 按项目选择专项 Skill
 
-默认安装只更新六个用户级 Skill。以下两项独立按需选择，安装到目标项目的 `.agents/skills/`。项目路径替换为实际根目录，单装时只保留所需的一组 `--skill 名称`。先预览再写入。
+默认安装只更新六个用户级 Skill。以下四项独立按需选择，安装到目标项目的 `.agents/skills/`。项目路径替换为实际根目录，单装时只保留所需的一组 `--skill 名称`。先预览再写入。
 
-- [ai-model-inference](project-skills/ai-model-inference/SKILL.md) 适合模型推理适配、注册、缓存和资源生命周期。静态检查器仅适用于匹配的工程布局。
+- [ai-model-inference](project-skills/ai-model-inference/SKILL.md) 适合模型推理适配、多后端隔离、注册、缓存和资源生命周期。静态检查器仅适用于匹配的工程布局。
 - [ui-polish-system](project-skills/ui-polish-system/SKILL.md) 适合页面级视觉、交互、响应式和设计系统评审，复用现有品牌与组件。
+- [go-project-engineering](project-skills/go-project-engineering/SKILL.md) 适合 Go 后端四单文件入口、同构 API、消费者侧接口解耦、原生 CGO 隔离与双级 DAG 门禁。
+- [frontend-engineering](project-skills/frontend-engineering/SKILL.md) 适合 React/TS/Vite 前端单向分层与零环门禁、前后端契约联动及 Playwright 分级测试。
 
 ```bash
 python3 -I -B install.py --project /path/to/project --skill ai-model-inference --skill ui-polish-system --dry-run
 python3 -I -B install.py --project /path/to/project --skill ai-model-inference --skill ui-polish-system
 ```
 
-项目需要已有 Git、README.md、AGENTS.md、pyproject.toml 或 package.json。安装位置由 `--project` 明确指定，重复执行同一命令更新所选项。项目独立记录摘要到 `.agents/.agent-rules.json`。未选择的 Skill 保持原样。已有同名定制先备份、比对并迁移项目差异，冲突时整批停止。按项目自行检查 Git 忽略策略。该操作不写用户目录或接入 Plan。
+项目需要已有 Git、README.md、AGENTS.md、pyproject.toml、package.json、go.mod 或 Makefile。安装位置由 `--project` 明确指定，重复执行同一命令更新所选项。项目独立记录摘要到 `.agents/.agent-rules.json`。未选择的 Skill 保持原样。已有同名定制先备份、比对并迁移项目差异，冲突时整批停止。按项目自行检查 Git 忽略策略。该操作不写用户目录或接入 Plan。
 
 ## 在业务项目中使用
 
-- **空仓**　告诉 Codex「使用 $python-project-scaffold，从第一条实际用例初始化 Python 工程和协作工作区，先预览」。
-- **存量项目**　用 `$python-project-alignment audit` 只读盘点。选定一条业务链后按 plan、apply 迁移，保护原入口、数据与测试。
-- **只接入 Plan**　在已有 README.md、AGENTS.md 或 pyproject.toml 的项目根目录执行以下命令。预览通过后再写入。
+安装后，在**目标项目根目录**新开 Codex 会话。按场景打开手册，复制对应指令并替换业务示例。
+
+| 场景 | 使用方式 |
+|---|---|
+| [新建 Python 项目](docs/engineering-workspace-rules.md#新建-python-项目) | 用 `$python-project-scaffold` 确认模型与推理强度，按第一条业务链生成项目和工作区 |
+| [对齐已有项目](docs/engineering-workspace-rules.md#存量项目单次会话对齐) | 用 `$python-project-alignment` 先审计，再按授权逐链迁移。保留已有公开命令、导入和部署契约 |
+| [日常新增需求](docs/engineering-workspace-rules.md#日常新增命令或业务能力) | 直接描述业务行为和验收条件。沿用现有入口、领域规则和写入路径 |
+| [同步最新规则](docs/engineering-workspace-rules.md#同步最新规则到已有项目) | 分别核对用户安装、项目工作区和根规则。源码迁移单独决定 |
+
+- **只接入 Plan**　在已有 README.md、AGENTS.md、pyproject.toml、go.mod、package.json 或 Makefile 的项目根目录执行以下命令（Go/前端/多语言项目可加 `--profile general` 省略 Python 依赖检查器，纯 `go.mod` 仓默认自动选用 `general`）。预览通过后再写入。
 
 ```bash
 S="$HOME/.agents/skills/python-project-scaffold"
@@ -51,7 +60,7 @@ python3 -I -B plan/tools/workspace.py check
 python3 -I -B plan/tools/session.py list
 ```
 
-已有工作区先看 `python3 -I -B plan/tools/workspace.py status`。仅在要升级时运行 `python3 -I -B plan/tools/workspace.py upgrade --dry-run`，核对后去掉预览参数。安装 Skill 和升级项目是两个独立操作。当前工作区模板为 [0.6.0](skills/python-project-scaffold/assets/VERSION)。[版本迁移、补缺、导出和恢复](skills/python-project-scaffold/references/workspace.md) · [显式续接](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
+已有工作区先看 `python3 -I -B plan/tools/workspace.py status`。仅在要升级时运行 `python3 -I -B plan/tools/workspace.py upgrade --dry-run`，核对后去掉预览参数。安装 Skill 和升级项目是两个独立操作。当前工作区模板为 [0.8.0](skills/python-project-scaffold/assets/VERSION)。[版本迁移、补缺、导出和恢复](skills/python-project-scaffold/references/workspace.md) · [显式续接](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
 
 ## 新建 Python 执行入口
 
@@ -65,7 +74,7 @@ python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3
 python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi
 ```
 
-默认 cli,workflow 用 `python -m cli.command`。workflow,api 提供 WSGI 的 `api.router:application`。workflow,fastapi 提供 ASGI 的 `api.app:app`。双入口追加 cli，共用 workflow。仅 FastAPI 自行前台启动时追加 server 并用 `python -m api.server`。外部托管或管理型 CLI 保留原调用方式。在存量项目根运行 `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"` 只读审计，逐链对齐。
+需要装配时只建源码根的 `bootstrap.py`。命令集中在 `cli/cli.py`，按职责最少拆分。默认 cli,workflow 用 `python -m cli.cli`。workflow,api 提供 WSGI 的 `api.router:application`。workflow,fastapi 提供 ASGI 的 `api.app:app`。双入口追加 cli，共用 workflow。仅 FastAPI 自行前台启动时追加 server 并用 `python -m api.server`。外部托管或管理型 CLI 保留原调用方式。在存量项目根运行 `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"` 只读审计，逐链对齐。
 
 install.py 的 stdout 只输出 JSON 操作计划，警告与备份提示到 stderr。前置错误可无输出。以退出码、目标摘要和再次预览确认完成。
 
@@ -98,6 +107,6 @@ python3 -I -B -m unittest discover -s tests -v
 
 测试使用临时 HOME，覆盖安装、幂等、更新、冲突、互斥、故障回退与断开来源后的空白工作区。可选 pytest 默认只发现根 tests。变更模板时根据 [scaffold](skills/python-project-scaffold/SKILL.md) 选择专项测试。提交前检查文件范围、敏感信息和第三方授权，变更受管文件时同步版本、迁移和回退。维护约定见 [AGENTS.md](AGENTS.md)。
 
-按[交付前核对](docs/engineering-workspace-rules.md#交付前核对)同步实际行为、有效证据和文档，按独立验收或回退边界拆分长任务。普通实施请求按交付目标主动维护任务和检查点，显式续接，纯分析不写入。当前仅支持从 0.5.0、0.5.1 直接升级。0.4.0 及更早来源先按[支持窗口](skills/python-project-scaffold/references/workspace.md)核实历史工具。先在独立副本核实受管摘要、原有能力和本地定制。启用入口依赖限制前核实真实导入路径。
+按[交付前核对](docs/engineering-workspace-rules.md#交付前核对)同步实际行为、有效证据和文档，按独立验收或回退边界拆分长任务。普通实施请求按交付目标主动维护任务和检查点，显式续接，纯分析不写入。当前仅支持从 0.7.0 直接升级。0.6.x 及更早来源先按[支持窗口](skills/python-project-scaffold/references/workspace.md)核实历史工具。先在独立副本核实受管摘要、原有能力和本地定制。启用入口依赖限制前核实真实导入路径。
 
 [资源生命周期](skills/python-project-scaffold/references/resource-lifecycle.md) · [公开契约与历史迁移](skills/python-project-scaffold/references/contracts-and-migrations.md) · [定向验证](skills/python-project-scaffold/references/verification.md)

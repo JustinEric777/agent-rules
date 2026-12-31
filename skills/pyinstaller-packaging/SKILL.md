@@ -14,3 +14,5 @@ Use the target project's normal build entry and frozen launcher. Inspect the tar
 Hand off the complete frozen directory and identify the platform, build lock, measured ELF requirements, and startup evidence. Use the scope of evidence actually obtained when native validation is pending.
 
 Distinguish import checks from frozen execution. In an authorized isolated copy relocate the bundle, start from another working directory and compare resources, stdout, stderr and exit status. Record the host ABI and loaded libraries. Missing target hardware stays open even after a fallback passes. CLI edits alone do not authorize a freeze.
+
+For multi-carrier delivery (wheel, sdist, frozen onedir, directory-format engine SDK, or lightweight AppStore bundles), verify parity of arguments, stdout/stderr, exit codes, and output artifacts across carriers. Keep weights, download caches, raw media samples, local config examples, and host media tools (`ffmpeg`/`ffprobe`) out of lightweight application packages; record a SHA-256 deliverable manifest and verify target-architecture native startup before sign-off.

@@ -1,23 +1,29 @@
 # Python 执行入口
 
-用[分层表](architecture.md)确定依赖方向。先从调用者、操作、数据所有者、权限和失败后的回读开始，选最少的入口。项目 README 记录实际命令和启动责任，接口文档列明状态与响应。以下路径按 root 展示，src 安装后加实际包名前缀，如 `python -m sample.cli.command`、`sample.api.app:app`。
+用[分层表](architecture.md)确定依赖方向。先从调用者、操作、数据所有者、权限和失败后的回读开始，选最少的入口。项目 README 记录实际命令和启动责任，接口文档列明状态与响应。以下路径按 root 展示，src 安装后加实际包名前缀，如 `python -m sample.cli.cli`、`sample.api.app:app`。
 
 ## 选择调用路径
 
 | 意图 | 路径与职责 |
 |---|---|
-| 本机业务命令 | cli/command.py → workflow 用例，或从 bootstrap 取得装配好的用例。协议层解析文本，返回退出码 |
+| 本机业务命令 | cli/cli.py → workflow 用例，或从 bootstrap 取得装配好的用例。协议层解析文本，返回退出码 |
 | HTTP | ASGI 宿主 → api/app.py → router → handler → 同一用例。轻量 WSGI 可从 api.router:application 直接分派 |
 | 远程客户端 | CLI 经正式 HTTP 契约发送请求，显式配置地址、身份、超时和重试，失败不得回退到本机写库 |
 | 前台服务 | 选择 server 时用 `python -m api.server --host 127.0.0.1 --port 8000`。仅处理启动配置，交给 ASGI 服务器 |
-| 管理命令 | 仅项目真的拥有启停时提供 start、stop、restart、status。例 `python -m cli.command status` 只用标准库查询进程身份和就绪端点，按需委托 cli/service.py。不得导入业务应用、模型和数据库 |
+| 管理命令 | 仅项目真的拥有启停时提供 start、stop、restart、status。例 `python -m cli.cli status` 只用标准库查询进程身份和就绪端点，有独立的进程管理职责时才提取辅助模块。不得导入业务应用、模型和数据库 |
 
 协议适配器互不调用，也不通过子进程绕行。规则、权限策略、业务默认值、事务边界、幂等和失败回滚在同一 workflow 与领域内维护。入口提取可信身份，授权交给用例。bootstrap 注入具体仓储与文件适配器，领域和 workflow 不导入框架、进程或装配层。业务错误带稳定类型，适配器保留原因链，只返回可公开的信息。
 
+## CLI 文件组织
+
+根布局的唯一入口是 `cli/cli.py`，用 `python -m cli.cli`。安装布局用 `src/<包名>/cli/cli.py`，安装后执行 `python -m <包名>.cli.cli`。默认只生成这个实现文件和空的 `cli/__init__.py`。纯 HTTP 项目不生成 CLI。
+
+参数解析、分发、协议输出和异常映射先写在同一文件，用函数组织。新增子命令不自动新增文件。业务增长先检查 workflow 和领域归属，装配只进单文件 `bootstrap.py`。只有命令层自身出现独立生命周期或实际重复的协议逻辑时，才按职责提取最少的辅助模块，保留一个 main。不要按命令、解析、输出或错误预建一组文件。
+
 ## 命令协议
 
-- 默认 argparse，`main(argv: list[str] | None = None) -> int`。在模块保护下 `raise SystemExit(main())`。导入、帮助和解析失败不构造业务资源。只保留 cli/command.py 作为命令入口，不增加 __main__.py、main.py、run.py 或旧别名。
-- 命令与长参数小写短横线，内部 snake_case。主解析器和子解析器均禁用缩写。多命令再拆 build_parser、register、dispatch，使用 required 子命令和显式处理函数。独立能力多时拆 commands/，复用输出或错误映射时才建 output.py、errors.py。
+- 默认 argparse，`main(argv: list[str] | None = None) -> int`。在模块保护下 `raise SystemExit(main())`。导入、帮助和解析失败不构造业务资源。只保留 cli/cli.py 作为命令入口，不增加 __main__.py、main.py、run.py 或旧别名。
+- 命令与长参数小写短横线，内部 snake_case。主解析器和子解析器均禁用缩写。多命令优先在原文件内使用解析和分发函数，使用 required 子命令和显式处理函数。
 - 正常数据到 stdout。日志、进度、警告和备份提示到 stderr，脱敏，不回显私有路径、凭据或堆栈。只在有消费方时增加 --json、--quiet。承诺 JSON 时整个 stdout 是一个可解析值，文档说明失败返回结构或空流。操作计划和写入成功分开判断。
 - 成功 0，运行故障 1，用法或输入错误 2，显式处理用户中断时 130。argparse 可直接以 SystemExit 完成帮助或报错。只捕获明确类型，运行故障在最外层记录安全诊断，避免将任意 ValueError 当作用户错误。已有 Click、Typer 及项目退出码保留契约。
 
@@ -38,7 +44,7 @@
 | 全空白 | 同一 InvalidLabel | stderr 含 empty label，2 | 400 文本 empty label | 400，detail 为 empty label |
 | 缺参数或空串 | 先按协议验证 | 2 | 400 | 422 |
 
-空仓预览后生成。存量先只读盘点命令、脚本、应用导入串、部署调用方、权限、输出和原数据，特别保留既有 api.router:app。逐条业务链保存成功与失败基准，提取共同用例，原入口逐个接回。偏差时仅恢复本步。不得用空仓模板覆盖定制。
+空仓预览后生成。存量项目先核对命令和导入是否已被外部调用。未经授权不重命名公开入口，先报告迁移影响和验收办法，不额外生成第二个入口。只读盘点命令、脚本、应用导入串、部署调用方、权限、输出和原数据，特别保留既有 api.router:app。逐条业务链保存成功与失败基准，提取共同用例，原入口逐个接回。偏差时仅恢复本步。不得用空仓模板覆盖定制。
 
 最少实测导入和帮助、成功及失败双流、请求与错误、同用例调用次数或写入回读、默认架构门禁。启用前台启动才补隔离端口、就绪、请求、停止和释放。静态依赖通过无法证明动态调用、鉴权、重复写入、资源回收和实际部署一致。
 

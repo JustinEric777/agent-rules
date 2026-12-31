@@ -32,6 +32,9 @@ def check(fail=False):
 
 def stage(name):
     shutil.copytree(assets / name, target, dirs_exist_ok=True)
+    assert (target / "bootstrap.py").is_file()
+    assert not (target / "bootstrap").exists()
+    assert (target / "cli/cli.py").is_file()
     extra = name != "base"
     roles = dict(
         cli="cli",
@@ -71,13 +74,17 @@ def stage(name):
         )
     )
     result = run(PY, "-m", "unittest", "discover", "-s", "tests", "-v", cwd=target)
-    assert "test_dependency_boundaries" in result and "test_http" in result
+    assert (
+        "test_entry_layout" in result
+        and "test_dependency_boundaries" in result
+        and "test_http" in result
+    )
     if name == "lifecycle":
         assert "test_atomic_dispatch" in result and "test_dispatch" in result
 
 
 stage("base")
-cli = [PY, "-m", "cli.command", "iteration.sqlite", "abc"]
+cli = [PY, "-m", "cli.cli", "iteration.sqlite", "abc"]
 assert run(*cli, "original", cwd=target) == "original\n"
 other = [*cli[:-1], "xyz"]
 assert run(*other, "old", cwd=target) == "old\n"
@@ -85,7 +92,7 @@ stage("extension")
 run(
     PY,
     "-c",
-    "from bootstrap.dispatch import dispatch;from pathlib import Path;dispatch(Path('iteration.sqlite'),'abc')",
+    "from bootstrap import dispatch;from pathlib import Path;dispatch(Path('iteration.sqlite'),'abc')",
     cwd=target,
 )
 assert run(*cli, cwd=target) == "original\n"
@@ -120,6 +127,7 @@ save(
     real_project=False,
     assets=digest(json.dumps(snapshot(assets)).encode()),
     iterations=["base", "extension", "lifecycle"],
+    entries=["bootstrap.py", "cli/cli.py"],
     verified=[
         "legacy shipped backfill / cancellation rejected",
         "old pending cancelled / duplicate rejected / unknown rejected",

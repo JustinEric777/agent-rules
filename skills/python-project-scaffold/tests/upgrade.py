@@ -11,7 +11,7 @@ from check import KIT, PY, WORK, digest, run, save, snapshot
 
 legacy = Path(sys.argv[1]).absolute()
 release = json.loads((legacy / "plan/workspace.json").read_text())["workspace_version"]
-assert release in {"0.5.0", "0.5.1"}
+assert release in {"0.6.0"}
 expected = json.loads((KIT / f"assets/migrations/{release}.json").read_text())
 target_version = (KIT / "assets/VERSION").read_text().strip()
 assert json.loads((legacy / "plan/workspace.json").read_text()) == expected
@@ -128,7 +128,7 @@ for case in (
     upgrade(root, fail=True)
     assert snapshot(root) == before
 
-for invalid in ("0.4.0", "0.5.99", "0.6.1", "0.7.0", "../0.5.0"):
+for invalid in ("0.5.0", "0.5.1", "0.6.99", "0.7.1", "0.8.0", "../0.6.0"):
     root = fixture("unsupported-" + invalid.replace("/", "-"))
     path = root / "plan/workspace.json"
     old = json.loads(path.read_bytes())
@@ -143,9 +143,7 @@ for invalid in ("0.4.0", "0.5.99", "0.6.1", "0.7.0", "../0.5.0"):
 # A broken asset affects only a migration from that exact source.
 copy = WORK / "kit"
 shutil.copytree(KIT, copy)
-other = "0.5.1" if release == "0.5.0" else "0.5.0"
 folder = copy / "assets/migrations"
-(folder / f"{other}.json").unlink()
 isolated = copy / "scripts/init_workspace.py"
 root = fixture("valid-source")
 run(PY, "-I", "-B", isolated, "--target", root, "--upgrade")
@@ -174,6 +172,18 @@ offline = WORK / "offline"
 run(PY, "-I", "-B", isolated, "--target", offline, "--export")
 run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=offline)
 
+target_meta = json.loads(
+    (WORK / "profile-False" / "plan/workspace.json").read_text()
+)
+parallel_rel = next(
+    (
+        k
+        for k, sha in target_meta["files"].items()
+        if expected["files"].get(k) != sha
+    ),
+    "plan/tools/session.py",
+)
+parallel_name = Path(parallel_rel).name
 for case in ("before", "after", "parallel", "permission", "parent"):
     root = fixture(case)
     initial = snapshot(root)
@@ -183,14 +193,14 @@ from pathlib import Path
 sys.path.insert(0,sys.argv[1])
 import init_workspace as iw
 import common
-case=sys.argv[2]
+case,parallel_rel,parallel_name=sys.argv[2],sys.argv[3],sys.argv[4]
 sys.argv=['test','--target',os.getcwd(),'--upgrade']
 original=common.replace
 def replace(fd,name,old,data):
     if case=="before" and name=="workspace.json":os._exit(71)
     if case=="permission" and name=="workspace.json":raise PermissionError('injected')
     original(fd,name,old,data)
-    if case=="parallel" and name=="session.py":Path("plan/tools/session.py").write_text("parallel edit")
+    if case=="parallel" and name==parallel_name:Path(parallel_rel).write_text("parallel edit")
     if case=="after" and name=="workspace.json":os._exit(71)
 common.replace=replace
 apply=iw.apply
@@ -202,7 +212,7 @@ if case=="parent":iw.apply=swap
 iw.main()
 """
     proc = subprocess.run(
-        [PY, "-I", "-B", "-c", injection, script.parent, case],
+        [PY, "-I", "-B", "-c", injection, script.parent, case, parallel_rel, parallel_name],
         cwd=root,
         capture_output=True,
     )
@@ -234,7 +244,7 @@ iw.main()
         if case == "permission":
             assert snapshot(root) == initial
         if case == "parallel":
-            assert (root / "plan/tools/session.py").read_text() == "parallel edit"
+            assert (root / parallel_rel).read_text() == "parallel edit"
         if case == "parent":
             assert (
                 digest((root / "moved/task.md").read_bytes())

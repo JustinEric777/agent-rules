@@ -20,8 +20,7 @@ MARKER = "plan/WORKSPACE_VERSION"
 MUTABLE = ("plan/README.md", "plan/docs/engineering.md")
 # Reviewed releases only. The installer verifies the same literal without importing it.
 MIGRATIONS = {
-    "0.5.0": "c9f5a3eb095dfdf5fce54e4e8bd0d8216669609473a618169abdf40d4cc54fa1",
-    "0.5.1": "e8bea0cc570dd40306c71717d19dc2f0af0f3cac2f0ea7b38b99cb7429192e53",
+    "0.6.0": "3732aff22e4e18f3e4919151ac77b5858177d66dc085a8a9953d01d06db4663e",
 }
 
 
@@ -37,7 +36,7 @@ def supported(release, current, previous, pins):
 
 
 def trusted_release(release, current):
-    if not supported(release, current, (0, 5), MIGRATIONS):
+    if not supported(release, current, (0, 6), MIGRATIONS):
         raise ValueError(f"unsupported workspace {release}, use a matching earlier kit")
     checksum = MIGRATIONS[release]
     path = BASE / "assets/migrations" / f"{release}.json"
@@ -130,16 +129,31 @@ def retire(root, name, expected):
         os.unlink(path.name, dir_fd=fd)
 
 
+def default_capabilities(root, args):
+    profile = getattr(args, "profile", "auto")
+    if profile == "general":
+        return list(ws.CAPS)
+    if profile == "python" or args.export:
+        return ws.CAPS + [ws.OPTION]
+    if (
+        (root / "go.mod").is_file()
+        and not (root / "pyproject.toml").is_file()
+        and not any(root.glob("*.py"))
+    ):
+        return list(ws.CAPS)
+    return ws.CAPS + [ws.OPTION]
+
+
 def execute(root, args):
     version = ws.regular(BASE / "assets/VERSION").decode().strip()
-    if version != "0.6.0":
+    if version != "0.7.0":
         raise ValueError("unsupported template version")
     prior = read(root, ws.META)
     marker = read(root, MARKER)
     journal = read(root, ws.PENDING)
     old = ws.parse(prior) if prior is not None else None
     migrating = False
-    caps = ws.CAPS + [ws.OPTION]
+    caps = default_capabilities(root, args)
     if marker is not None:
         raise ValueError("finish older migrations with their matching kits first")
     if old is not None:
@@ -274,6 +288,11 @@ def main():
         group.add_argument("--" + key, action="store_true")
     for key in ("project", "source", "sha256"):
         p.add_argument("--" + key)
+    p.add_argument(
+        "--profile",
+        choices=("auto", "general", "python"),
+        default="auto",
+    )
     args = p.parse_args()
     root = safe(args.target)
     if root.is_relative_to(BASE) or BASE.is_relative_to(root):
@@ -285,7 +304,15 @@ def main():
             p.error("export needs an empty directory")
     elif not root.is_dir() or not any(
         child(root, f).is_file()
-        for f in ["README.md", "pyproject.toml", "AGENTS.md", "plan/workspace.json"]
+        for f in [
+            "README.md",
+            "pyproject.toml",
+            "AGENTS.md",
+            "plan/workspace.json",
+            "go.mod",
+            "package.json",
+            "Makefile",
+        ]
     ):
         p.error("select a project root")
     with locked(root, args.dry_run):

@@ -159,7 +159,7 @@ def scaffold():
         assert not (pure / "cli").exists() and not (pure / "tests/test_cli.py").exists()
         assert not (pure / "api/server.py").exists()
         for f in ("README.md", "AGENTS.md", "docs/api.md"):
-            assert "cli.command" not in (pure / f).read_text()
+            assert "cli.cli" not in (pure / f).read_text()
         if feature == "api":
             assert "fastapi" not in config and "httpx" not in config
         else:
@@ -183,6 +183,9 @@ def scaffold():
         init(root, layout, features, "--dry-run")
         assert not root.exists()
         init(root, layout, features)
+        source = root / "src/sample" if layout == "src" else root
+        assert {p.name for p in (source / "cli").iterdir()} == {"__init__.py", "cli.py"}
+        assert not (source / "bootstrap.py").exists()
         old = snapshot(root)
         init(root, layout, features)
         assert old == snapshot(root)
@@ -231,9 +234,11 @@ def scaffold():
             result = run(
                 interpreter, "-B", "-m", *args, cwd=root, env=isolated, fail=fail
             )
-            assert "test_dependency_boundaries" in result and "test_cli" in result, (
-                result
-            )
+            assert (
+                "test_entry_layout" in result
+                and "test_dependency_boundaries" in result
+                and "test_cli" in result
+            ), result
             if not fail:
                 assert (
                     sum(
@@ -249,9 +254,25 @@ def scaffold():
         bad.write_text(
             "def unused():\n    import "
             + ("sample." if base != root else "")
-            + "cli.command\n"
+            + "cli.cli\n"
         )
+        duplicate = base / "cli/command.py"
+        folder = base / "bootstrap"
+        if base == root:
+            duplicate.touch()
+            expected = "duplicate CLI entry"
+            state = snapshot(root)
+            assert "audit first" in init(root, "root", "cli,workflow", fail=True)
+            assert snapshot(root) == state
+        else:
+            folder.mkdir()
+            expected = "use one bootstrap.py"
         failure = execute(True)
+        assert "test_entry_layout" in failure and expected in failure, failure
+        if base == root:
+            duplicate.unlink()
+        else:
+            folder.rmdir()
         assert "forbidden dependency" in failure and "workflow/leak.py" in failure, (
             failure
         )
@@ -287,7 +308,7 @@ def scaffold():
     )
     py = b / ".venv/bin/python"
     discovery(b, py, "unittest", b / "src/sample")
-    assert run(py, "-B", "-m", "sample.cli.command", " abc ", env=isolated) == "abc\n"
+    assert run(py, "-B", "-m", "sample.cli.cli", " abc ", env=isolated) == "abc\n"
     run(
         py,
         "-c",
@@ -332,7 +353,7 @@ import io
 from contextlib import redirect_stdout, redirect_stderr
 from unittest.mock import patch, call
 from api.app import app
-from cli.command import main
+from cli.cli import main
 from workflow import labels
 async def contract():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://fixture") as client:
@@ -365,7 +386,7 @@ asyncio.run(contract())""",
     )
     for name in ("storage", "resources", "models"):
         (c / name).mkdir()
-    (c / "models/order.py").write_text("import cli.command")
+    (c / "models/order.py").write_text("import cli.cli")
     (c / "resources/model.bin").write_bytes(b"weights")
     (c / "resources/unused.py").write_text("pass")
     (c / "storage/entity.py").write_text("pass")
@@ -458,7 +479,7 @@ asyncio.run(contract())""",
     product_gate_case(
         "cli/leak.py", "import api.handler.labels", "forbidden dependency"
     )
-    product_gate_case("api/leak.py", "import cli.command", "forbidden dependency")
+    product_gate_case("api/leak.py", "import cli.cli", "forbidden dependency")
     product_gate_case(
         "cli/leak.py", "import api.handler.labels", "forbidden role direction", True
     )
@@ -489,7 +510,7 @@ asyncio.run(contract())""",
     reject(
         b,
         "src/sample/workflow/reverse.py",
-        "from ..cli import command",
+        "from ..cli import cli",
         "forbidden dependency",
     )
     reject(
@@ -500,7 +521,7 @@ asyncio.run(contract())""",
     )
     (a / "workflow/one.py").write_text("from . import two")
     reject(a, "workflow/two.py", "from . import one", "file cycle")
-    reject(a, "workflow/reverse.py", "import cli.command", "package cycle")
+    reject(a, "workflow/reverse.py", "import cli.cli", "package cycle")
     init(a, "root", "cli,workflow,sqlite,postgresql", fail=True)
     init(WORK / "../escape", "root", "cli,workflow", fail=True)
     bad.write_text("custom")
@@ -631,6 +652,21 @@ def workspace():
         env=detached,
     )
     assert "暂无" in run(PY, "-I", "-B", "plan/tools/session.py", "list", cwd=offline)
+    if shutil.which("ruff"):
+        run(
+            "ruff",
+            "check",
+            "--no-cache",
+            "--target-version",
+            "py312",
+            "--line-length",
+            "88",
+            "--select",
+            "E,F,I,UP,B,SIM",
+            "plan/tools",
+            "plan/tests",
+            cwd=offline,
+        )
     candidate = WORK / "candidate"
     candidate.mkdir()
     (candidate / "README.md").write_text("existing")
@@ -692,6 +728,16 @@ def workspace():
         assert not example.exists()
     common.apply(example, {"dir/a": b"a", "second": b"b"}, False)
     assert len(snapshot(example)) == 2
+    # Non-Python Go repo auto-selects general (plan + session) without inspect_project.py.
+    go_repo = WORK / "go-repo"
+    go_repo.mkdir()
+    (go_repo / "go.mod").write_text("module example.com/demo\n\ngo 1.24.0\n")
+    tool("init_workspace", go_repo)
+    go_meta = json.loads((go_repo / "plan/workspace.json").read_text())
+    assert go_meta["capabilities"] == ["plan", "session"]
+    assert not (go_repo / "plan/tools/inspect_project.py").exists()
+    run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=go_repo)
+    run(PY, "-I", "-B", "plan/tools/session.py", "list", cwd=go_repo)
     save(
         committed_files=len(original),
         candidate="synthetic existing repository",

@@ -19,3 +19,7 @@ class OrderService:
 
     def get(self, key: str) -> Order:
         return require(self._orders.load(key))
+
+    def execute(self, key: str, label: str | None) -> str:
+        order = self.get(key) if label is None else self.register(key, label)
+        return order.label

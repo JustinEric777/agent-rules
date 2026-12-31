@@ -7,6 +7,15 @@ from pathlib import Path
 
 
 class Architecture(unittest.TestCase):
+    def test_entry_layout(self) -> None:
+        source = Path(__file__).resolve().parents[1] / "{source}"
+        self.assertFalse((source / "bootstrap").exists(), "use one bootstrap.py")
+        cli = source / "cli"
+        if cli.is_dir():
+            self.assertTrue((cli / "cli.py").is_file(), "missing cli/cli.py")
+            for name in ("command.py", "__main__.py", "main.py", "run.py"):
+                self.assertFalse((cli / name).exists(), f"duplicate CLI entry: {name}")
+
     def test_dependency_boundaries(self) -> None:
         root = Path(__file__).resolve().parents[1]
         script = root / "tests/architecture/inspect_project.py"

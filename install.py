@@ -21,7 +21,12 @@ SKILLS = (
     "project-doc-creator",
     "pyinstaller-packaging",
 )
-PROJECT_SKILLS = ("ai-model-inference", "ui-polish-system")
+PROJECT_SKILLS = (
+    "ai-model-inference",
+    "ui-polish-system",
+    "go-project-engineering",
+    "frontend-engineering",
+)
 CATALOG = {"skills": SKILLS, "project-skills": PROJECT_SKILLS}
 CACHE = {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 STATE = ".agent-rules.json"
@@ -105,7 +110,19 @@ def approved(root):
             )
             and not any(part.startswith(".") for part in path.parts)
             and (
-                path.suffix in {".md", ".py", ".yaml", ".toml", ".in", ".json", ".sql"}
+                path.suffix
+                in {
+                    ".md",
+                    ".py",
+                    ".yaml",
+                    ".toml",
+                    ".in",
+                    ".json",
+                    ".sql",
+                    ".go",
+                    ".mod",
+                    ".mjs",
+                }
                 or path.name in {"VERSION", "editorconfig"}
             ),
             f"不允许的分发路径 {name}",
@@ -355,6 +372,20 @@ def install(source, base, dry_run, selected=SKILLS):
     )
     if direction in {"downgrade", "unknown"}:
         print("警告：已安装的模板版本较高或未知，请核对变更和备份。", file=sys.stderr)
+    if source.name == "project-skills" and dest.is_dir():
+        present = {p.name for p in dest.iterdir() if p.is_dir()}
+        shadowed = sorted(present & set(SKILLS))
+        if shadowed:
+            print(
+                f"警告：项目 .agents/skills 含与用户级同名目录（遮蔽风险）：{', '.join(shadowed)}",
+                file=sys.stderr,
+            )
+        retired = sorted(present & {"postgresql-db-creator"})
+        if retired:
+            print(
+                f"警告：项目 .agents/skills 含已退役目录：{', '.join(retired)}",
+                file=sys.stderr,
+            )
     ensure(
         "conflict" not in actions.values(),
         "同名目录含本地修改或未知内容，未写入。请先比对并备份。",
@@ -456,6 +487,8 @@ def main(argv: list[str] | None = None) -> int:
                     "AGENTS.md",
                     "pyproject.toml",
                     "package.json",
+                    "go.mod",
+                    "Makefile",
                 )
             ),
             "请选择有 Git、README、AGENTS 或项目配置的现有项目根目录",

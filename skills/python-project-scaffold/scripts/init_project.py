@@ -120,12 +120,15 @@ where = ["src"]
     if src:
         files[path + "__init__.py"] = ""
     if cli:
-        module("cli/command.py", template("command.py.in"))
+        for other in ("command.py", "__main__.py", "main.py", "run.py"):
+            if safe(root / path / "cli" / other).exists():
+                p.error(f"existing CLI entry cli/{other}: audit first")
+        module("cli/cli.py", template("cli.py.in"))
         files["tests/test_cli.py"] = template("test.py.in")
         entries.append(
-            f'- `python -m {prefix}cli.command " demo "` 输出 demo。空白或参数错误退出 2，运行错误 1，中断 130。'
+            f'- `python -m {prefix}cli.cli " demo "` 输出 demo。空白或参数错误退出 2，运行错误 1，中断 130。'
         )
-        commands.append(f'uv run python -m {prefix}cli.command " demo "')
+        commands.append(f'uv run python -m {prefix}cli.cli " demo "')
     if http:
         target = prefix + (
             "api.app:app" if "fastapi" in features else "api.router:application"
@@ -166,7 +169,7 @@ where = ["src"]
             f"# {engine}\n\n独立样例。装配层显式传入数据库路径或测试 DSN。建表和事务由调用方控制。标签用例不写库。\n"
         )
     responsibilities = {
-        "cli": "命令参数、错误映射和退出码",
+        "cli": "cli.py 统一解析、分发和退出码，先在文件内组织函数",
         "workflow": "用例顺序与事务范围",
         "api": "HTTP 路由和协议映射",
         "db": "连接、schema 与仓储",
@@ -192,7 +195,9 @@ where = ["src"]
             .replace("{entries}", overview),
             "docs/entrypoints.md": (BASE / "references/entrypoints.md").read_text(),
             "docs/code-design.md": (BASE / "references/code-design.md").read_text(),
-            "tests/test_architecture.py": template("test_architecture.py.in"),
+            "tests/test_architecture.py": template("test_architecture.py.in").replace(
+                "{source}", path.rstrip("/") or "."
+            ),
             "docs/architecture.md": architecture
             + f"\n## 当前源码入口\n\n生成基线 {version}，Python {args.python}。下方是实际项目路径，上方表格说明按需选择的角色。\n\n{overview_for_docs}\n\n{tree}\n",
             "docs/module-boundaries.md": (

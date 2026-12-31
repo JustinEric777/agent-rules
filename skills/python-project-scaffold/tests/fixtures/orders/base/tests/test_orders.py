@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from api.router import application
-from bootstrap.orders import execute
+from bootstrap import execute
 from db.orders import Orders
 
 

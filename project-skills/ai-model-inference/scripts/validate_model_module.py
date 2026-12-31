@@ -19,14 +19,24 @@ class Finding:
     message: str
 
 
+RUNTIME_LIBS = {"onnxruntime", "rknn", "rknnlite", "openvino", "tensorrt"}
+BACKEND_DIRS = {"onnx", "rk3588", "rknn", "openvino", "tensorrt"}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="验证可复用 ai/model 模型推理模块。")
     parser.add_argument("--project-root", default=".", help="要验证的项目根目录。")
     parser.add_argument("--model-dir", default="ai/model", help="相对项目根目录的模型模块目录。")
+    parser.add_argument(
+        "--forbid-imports",
+        default="",
+        help="逗号分隔的运行态禁用包前缀（如 torch,torchvision,open_clip）。",
+    )
     args = parser.parse_args()
 
     root = Path(args.project_root).resolve()
     model_dir = root / args.model_dir
+    forbidden = [x.strip() for x in args.forbid_imports.split(",") if x.strip()]
     findings: list[Finding] = []
 
     base_file = model_dir / "base.py" if (model_dir / "base.py").exists() else model_dir / "base_inference.py"
@@ -35,6 +45,7 @@ def main() -> int:
     _check_factory_contract(model_dir / "factory.py", findings)
     _check_loader_contract(model_dir / "loader.py", findings)
     _check_model_wrappers(model_dir, findings)
+    _check_backend_isolation(model_dir, forbidden, findings)
 
     for finding in findings:
         print(f"{finding.level}: {finding.message}")
@@ -159,6 +170,60 @@ def _check_wrapper_class(
     network_markers = ["requests.", "urllib.", "http://", "https://"]
     if any(marker in text for marker in network_markers):
         findings.append(Finding("WARN", f"{path}:{cls.name} 出现联网相关标记，请确认不会在推理路径隐式下载权重"))
+
+
+def _iter_imports(tree: ast.Module) -> list[str]:
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.append(node.module)
+    return names
+
+
+def _check_backend_isolation(
+    model_dir: Path, forbidden: list[str], findings: list[Finding]
+) -> None:
+    if not model_dir.exists():
+        return
+    present_backends = {
+        p.name for p in model_dir.iterdir() if p.is_dir() and p.name in BACKEND_DIRS
+    }
+    for path in sorted(model_dir.rglob("*.py")):
+        rel = path.relative_to(model_dir)
+        if "__pycache__" in rel.parts or "third_part" in rel.parts:
+            continue
+        tree = _parse(path, findings)
+        if tree is None:
+            continue
+        imported = _iter_imports(tree)
+        top_part = rel.parts[0] if len(rel.parts) > 1 else ""
+        if top_part == "shared":
+            for mod in imported:
+                head = mod.split(".")[0]
+                if head in RUNTIME_LIBS:
+                    findings.append(
+                        Finding("ERROR", f"{path}: shared 预处理禁止导入推理运行时 {head}")
+                    )
+        if top_part in present_backends:
+            other_backends = present_backends - {top_part}
+            for mod in imported:
+                parts = mod.split(".")
+                for other in other_backends:
+                    if other in parts:
+                        findings.append(
+                            Finding(
+                                "ERROR",
+                                f"{path}: 后端 {top_part} 禁止交叉导入后端 {other} ({mod})",
+                            )
+                        )
+        for mod in imported:
+            for limit in forbidden:
+                if mod == limit or mod.startswith(limit + "."):
+                    findings.append(
+                        Finding("ERROR", f"{path}: 运行态推理目录禁止导入 {limit} ({mod})")
+                    )
 
 
 def _should_skip_model_file(model_dir: Path, path: Path) -> bool:

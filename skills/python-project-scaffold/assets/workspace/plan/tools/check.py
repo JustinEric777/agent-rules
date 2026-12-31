@@ -22,6 +22,22 @@ def field(body, key):
     return match[1].strip() if match else ""
 
 
+def receipt_candidate(receipt):
+    actual = receipt.get("candidate")
+    if isinstance(actual, str) and actual.strip():
+        return actual.strip()
+    if isinstance(actual, dict):
+        for key in ("source_digest", "digest", "sha256", "commit", "id"):
+            value = actual.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    for key in ("source_digest", "candidate_digest"):
+        value = receipt.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
 def check_receipt(dest, root, receipt, seen, candidate, warnings):
     status = receipt.get("status") if isinstance(receipt, dict) else None
     if not status:
@@ -36,9 +52,7 @@ def check_receipt(dest, root, receipt, seen, candidate, warnings):
         key = str(receipt.get("scope", "")), scenario
         if seen.setdefault(key, dest) != dest:
             warnings.append(f"{name} 重复当前场景 {scenario}")
-    actual = receipt.get("candidate")
-    if isinstance(actual, dict):
-        actual = actual.get("source_digest")
+    actual = receipt_candidate(receipt)
     if candidate and not actual:
         warnings.append(f"{name} 缺少候选，需复核")
     elif candidate and actual != candidate:
@@ -98,7 +112,8 @@ def check(root):
                         if ".." in Path(ref).parts or not Path(ref).exists():
                             warnings.append(f"{name} 临时证据路径失效 {ref}")
                     if re.search(
-                        r"(?im)^[- *]*(?:状态|status)[* 　：:]+(?:已关闭|已结项|closed)",
+                        r"(?im)^[- *]*(?:状态|status)[* 　：:]+"
+                        r"(?:已关闭|已结项|closed)",
                         current,
                     ):
                         raise ValueError("已关闭仍在活跃列表")

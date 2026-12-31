@@ -18,7 +18,7 @@ def root(tmp_path):
     (p / "tools").mkdir(parents=True)
     for name in ("check.py", "session.py"):
         shutil.copyfile(PLAN / "tools" / name, p / "tools" / name)
-    info = dict(schema_version=1, workspace_version="0.6.0")
+    info = dict(schema_version=1, workspace_version="0.7.0")
     (p / "workspace.json").write_text(json.dumps(info))
     (p / "README.md").write_text("# 当前任务\n")
     return tmp_path
@@ -193,3 +193,25 @@ def test_current_evidence_and_waiting(root):
     assert "原始实测" in invoke(root)
     dest.write_text(json.dumps(dict(status="passed", collected=0)))
     assert "空收集" in invoke(root, fail=True)
+    one = current / "one/result.json"
+    two = current / "two/result.json"
+    one.write_text(
+        json.dumps(dict(status="passed", candidate={"digest": "abc"}, scenario="a"))
+    )
+    two.write_text(
+        json.dumps(
+            dict(
+                status="active_blocked_not_accepted",
+                candidate={"commit": "abc"},
+                scenario="b",
+            )
+        )
+    )
+    page.write_text(body.replace("- 状态", "- 解除条件　获得夹具\n- 状态"))
+    result = json.loads(invoke(root))
+    assert any("active_blocked_not_accepted" in w for w in result["warnings"])
+    assert not any("缺少候选" in w for w in result["warnings"])
+    two.write_text(
+        json.dumps(dict(status="passed", candidate={"sha256": "wrong"}, scenario="b"))
+    )
+    assert "候选不匹配" in invoke(root, fail=True)

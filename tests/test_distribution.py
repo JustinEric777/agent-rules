@@ -129,16 +129,16 @@ class DistributionTests(unittest.TestCase):
 
     def test_migration_integrity(self):
         folder = self.kit / "assets/migrations"
-        old = folder / "0.5.0.json"
+        old = folder / "0.6.0.json"
         content = old.read_bytes()
         old.unlink()
         self.denied("缺少分发文件")
-        old.write_bytes((folder / "0.5.1.json").read_bytes())
+        old.write_bytes(content.replace(b'"0.6.0"', b'"0.6.99"'))
         self.denied("迁移摘要不匹配")
-        old.write_bytes(content.replace(b"31502fd4", b"11111111"))
+        old.write_bytes(content.replace(b"f91c6fce", b"11111111"))
         self.denied("迁移摘要不匹配")
         old.write_bytes(content)
-        extra = folder / "0.5.99.json"
+        extra = folder / "0.6.99.json"
         extra.write_bytes(content)
         self.denied("未登记文件")
         manifest = self.repo / "distribution.txt"
@@ -150,8 +150,8 @@ class DistributionTests(unittest.TestCase):
 
     def test_release_window(self):
         """Review these expectations against the release history before rotating."""
-        target = "0.6.0"
-        expected = {"0.5.0", "0.5.1"}
+        target = "0.7.0"
+        expected = {"0.6.0"}
         for name in ("python-project-scaffold", "python-project-alignment"):
             version = self.repo / "skills" / name / "assets/VERSION"
             self.assertEqual(version.read_text().strip(), target, name)
@@ -183,14 +183,14 @@ print(json.dumps(loaded))
 import sys
 sys.path.insert(0, sys.argv[1])
 from init_workspace import supported, MIGRATIONS
-assert set(MIGRATIONS) == {"0.5.0", "0.5.1"}
-pins = set(MIGRATIONS) | {"0.4.0","0.6.0","0.6.2","0.6.10","0.6.12","0.6.02"}
+assert set(MIGRATIONS) == {"0.6.0"}
+pins = set(MIGRATIONS) | {"0.5.1","0.7.0","0.7.2","0.7.10","0.7.12","0.7.02"}
 def allowed(v):
-    return supported(v, "0.6.10", (0,5), pins)
-assert all(allowed(v) for v in ("0.5.1","0.6.0","0.6.2"))
-assert not any(allowed(v) for v in ("0.4.0","0.5.99","0.6.10","0.6.12","0.6.02"))
-assert supported("0.6.2","1.0.0",(0,6),pins)
-assert not supported("0.5.1","1.0.0",(0,6),pins)
+    return supported(v, "0.7.10", (0,6), pins)
+assert all(allowed(v) for v in ("0.6.0","0.7.0","0.7.2"))
+assert not any(allowed(v) for v in ("0.5.1","0.6.99","0.7.10","0.7.12","0.7.02"))
+assert supported("0.7.2","1.0.0",(0,7),pins)
+assert not supported("0.6.0","1.0.0",(0,7),pins)
 """
         self.invoke("-I", "-c", sample, self.kit / "scripts")
 
@@ -288,7 +288,7 @@ assert not supported("0.5.1","1.0.0",(0,6),pins)
         rules = product["AGENTS.md"].decode()
         self.assertNotIn(r"\n", rules)
         self.assertNotIn("{entries}", rules)
-        self.assertIn('`python -m cli.command " demo "`', rules)
+        self.assertIn('`python -m cli.cli " demo "`', rules)
         self.invoke("-I", scripts / "init_workspace.py", "--target", project)
         files = snapshot(project)
         self.assertEqual(
@@ -322,7 +322,7 @@ assert not supported("0.5.1","1.0.0",(0,6),pins)
             "-m", "unittest", "discover", "-s", "tests", "-v", cwd=project
         )
         self.assertRegex(output, r"test_dependency_boundaries .*? \.\.\. ok")
-        self.assertIn("demo", self.invoke("-m", "cli.command", " demo ", cwd=project))
+        self.assertIn("demo", self.invoke("-m", "cli.cli", " demo ", cwd=project))
 
     def test_compatibility_and_preview(self):
         alignment = self.repo / "skills" / install.SKILLS[1]
@@ -360,7 +360,7 @@ assert not supported("0.5.1","1.0.0",(0,6),pins)
         project.mkdir()
         (project / "package.json").write_text("{}")
         source = self.repo / "project-skills"
-        ai, ui = install.PROJECT_SKILLS
+        ai, ui, go_skill, fe_skill = install.PROJECT_SKILLS
         cmd = ["-I", self.repo / "install.py"]
         target = ["--project", project]
         for flags in [
@@ -428,8 +428,27 @@ assert not supported("0.5.1","1.0.0",(0,6),pins)
         other = self.root / "inference"
         other.mkdir()
         (other / "pyproject.toml").touch()
-        self.invoke(*cmd, "--project", other, "--skill", ai)
-        self.assertEqual({p.name for p in (other / ".agents/skills").iterdir()}, {ai})
+        (other / ".agents/skills" / install.SKILLS[3]).mkdir(parents=True)
+        warned = self.invoke(*cmd, "--project", other, "--skill", ai, split=True)
+        self.assertEqual(json.loads(warned.stdout)["skills"], {ai: "add"})
+        self.assertIn("遮蔽风险", warned.stderr)
+        # A Go project with go.mod can install go-project-engineering & frontend-engineering.
+        go_repo = self.root / "go-app"
+        go_repo.mkdir()
+        (go_repo / "go.mod").write_text("module example.com/sample\n\ngo 1.24.0\n")
+        self.invoke(
+            *cmd, "--project", go_repo, "--skill", go_skill, "--skill", fe_skill
+        )
+        self.assertEqual(
+            {p.name for p in (go_repo / ".agents/skills").iterdir()},
+            {go_skill, fe_skill},
+        )
+        for name in (go_skill, fe_skill):
+            page = go_repo / ".agents/skills" / name / "SKILL.md"
+            for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
+                if "://" not in link:
+                    file = (page.parent / link).resolve()
+                    self.assertTrue(file.is_relative_to(page.parent) and file.is_file())
 
     def test_project_model_checker(self):
         root = self.root / "sample"
@@ -477,3 +496,148 @@ assert not supported("0.5.1","1.0.0",(0,6),pins)
         before = snapshot(root)
         self.invoke(*args)
         self.assertEqual(snapshot(root), before)
+        # Multi-backend isolation and forbidden training imports.
+        shared = module / "shared"
+        shared.mkdir()
+        (shared / "prep.py").write_text("import numpy as np\n")
+        onnx_dir = module / "onnx"
+        onnx_dir.mkdir()
+        (onnx_dir / "det.py").write_text("from src.model.shared import prep\n")
+        rk_dir = module / "rk3588"
+        rk_dir.mkdir()
+        (rk_dir / "det.py").write_text("from src.model.shared import prep\n")
+        self.invoke(*args, "--forbid-imports", "torch,torchvision")
+        (shared / "prep.py").write_text("import onnxruntime\n")
+        bad_shared = subprocess.run(
+            [sys.executable, *args], text=True, capture_output=True, env=self.env
+        )
+        self.assertEqual(bad_shared.returncode, 1)
+        self.assertIn("shared", bad_shared.stdout)
+        (shared / "prep.py").write_text("import numpy as np\n")
+        (onnx_dir / "det.py").write_text("from src.model.rk3588 import det\n")
+        bad_cross = subprocess.run(
+            [sys.executable, *args], text=True, capture_output=True, env=self.env
+        )
+        self.assertEqual(bad_cross.returncode, 1)
+        self.assertIn("交叉导入", bad_cross.stdout)
+        (onnx_dir / "det.py").write_text("import torch\n")
+        bad_torch = subprocess.run(
+            [sys.executable, *args, "--forbid-imports", "torch,torchvision"],
+            text=True,
+            capture_output=True,
+            env=self.env,
+        )
+        self.assertEqual(bad_torch.returncode, 1)
+        self.assertIn("torch", bad_torch.stdout)
+
+    def test_frontend_and_go_project_skills(self):
+        # 1. Frontend dependency layer & cycle gate via node.
+        if shutil.which("node"):
+            fe = self.root / "fe"
+            (fe / "package.json").parent.mkdir(parents=True, exist_ok=True)
+            (fe / "package.json").write_text("{}")
+            self.invoke(
+                "-I",
+                self.repo / "install.py",
+                "--project",
+                fe,
+                "--skill",
+                "frontend-engineering",
+            )
+            checker = (
+                fe
+                / ".agents/skills/frontend-engineering/scripts/check_dependencies.mjs"
+            )
+            for rel, body in {
+                "src/types/item.ts": "export interface Item { id: string; }\n",
+                "src/utils/fmt.ts": "import type { Item } from '../types/item';\nexport const fmt = (x: Item) => x.id;\n",
+                "src/services/api.ts": "import { fmt } from '../utils/fmt';\nexport const load = () => fmt({ id: '1' });\n",
+                "src/pages/Home.tsx": "import { load } from '../services/api';\nexport const Home = () => load();\n",
+            }.items():
+                p = fe / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(body)
+            ok = subprocess.run(
+                ["node", str(checker), "--root", str(fe), "--src", "src"],
+                text=True,
+                capture_output=True,
+                env=self.env,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            self.assertTrue(json.loads(ok.stdout)["ok"])
+            # Upward runtime import fails.
+            (fe / "src/utils/fmt.ts").write_text(
+                "import { load } from '../services/api';\nexport const fmt = () => load();\n"
+            )
+            bad = subprocess.run(
+                ["node", str(checker), "--root", str(fe), "--src", "src"],
+                text=True,
+                capture_output=True,
+                env=self.env,
+            )
+            self.assertEqual(bad.returncode, 1)
+            report = json.loads(bad.stdout)
+            self.assertTrue(report["violations"] and report["cycles"])
+
+        # 2. Go DAG gate template via go test (idiomatic *_test.go allowed, dual DAG enforced).
+        if shutil.which("go"):
+            go_proj = self.root / "go_sample"
+            go_proj.mkdir()
+            (go_proj / "go.mod").write_text("module example.com/sample\n\ngo 1.24.0\n")
+            self.invoke(
+                "-I",
+                self.repo / "install.py",
+                "--project",
+                go_proj,
+                "--skill",
+                "go-project-engineering",
+            )
+            template = (
+                go_proj
+                / ".agents/skills/go-project-engineering/assets/dag_test.go"
+            )
+            pkg_files = {
+                "cmd/sample/main.go": 'package main\nimport "example.com/sample/internal/cli"\nfunc main() { cli.Run() }\n',
+                "internal/cli/command.go": 'package cli\nimport "example.com/sample/internal/bootstrap"\nfunc Run() { _ = bootstrap.New() }\n',
+                "internal/bootstrap/bootstrap.go": 'package bootstrap\nimport ("example.com/sample/internal/api"; "example.com/sample/internal/app"; "example.com/sample/internal/db"; "example.com/sample/internal/storage"; "example.com/sample/internal/workflow")\nfunc New() any { return []any{api.OK, app.OK, db.OK, storage.OK, workflow.OK} }\n',
+                "internal/app/app.go": 'package app\nimport "example.com/sample/internal/logging"\nvar OK = logging.OK\n',
+                "internal/api/router.go": 'package api\nimport ("example.com/sample/internal/api/handler"; "example.com/sample/internal/api/middleware"; "example.com/sample/internal/api/request"; "example.com/sample/internal/api/response"; "example.com/sample/internal/workflow")\nvar OK = []any{handler.OK, middleware.OK, request.OK, response.OK, workflow.OK}\n',
+                "internal/api/handler/h.go": 'package handler\nimport ("example.com/sample/internal/api/request"; "example.com/sample/internal/api/response"; "example.com/sample/internal/workflow")\nvar OK = []any{request.OK, response.OK, workflow.OK}\n',
+                "internal/api/middleware/m.go": 'package middleware\nimport ("example.com/sample/internal/api/response"; "example.com/sample/internal/logging")\nvar OK = []any{response.OK, logging.OK}\n',
+                "internal/api/request/r.go": 'package request\nimport "example.com/sample/internal/api/response"\nvar OK = response.OK\n',
+                "internal/api/response/resp.go": "package response\nvar OK = 1\n",
+                "internal/workflow/use.go": 'package workflow\nimport ("example.com/sample/internal/domain"; "example.com/sample/internal/logging")\nvar OK = []any{domain.OK, logging.OK}\n',
+                "internal/domain/model.go": "package domain\nvar OK = 1\n",
+                "internal/domain/model_test.go": 'package domain\nimport "testing"\nfunc TestModel(t *testing.T) { if OK != 1 { t.Fatal() } }\n',
+                "internal/db/db.go": 'package db\nimport ("database/sql"; "example.com/sample/internal/config"; "example.com/sample/internal/domain")\nvar _ *sql.DB\nvar OK = []any{config.OK, domain.OK}\n',
+                "internal/storage/store.go": 'package storage\nimport "example.com/sample/internal/config"\nvar OK = config.OK\n',
+                "internal/config/cfg.go": "package config\nvar OK = 1\n",
+                "internal/logging/log.go": 'package logging\nimport "example.com/sample/internal/config"\nvar OK = config.OK\n',
+                "verification/tests/architecture/dag_test.go": template.read_text(),
+            }
+            for rel, body in pkg_files.items():
+                p = go_proj / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(body)
+            go_env = dict(self.env, GOCACHE=str(self.root / "gocache"))
+            ok_go = subprocess.run(
+                ["go", "test", "./..."],
+                cwd=go_proj,
+                text=True,
+                capture_output=True,
+                env=go_env,
+            )
+            self.assertEqual(ok_go.returncode, 0, ok_go.stdout + ok_go.stderr)
+            # Forbidden external import in domain fails TestImports.
+            (go_proj / "internal/domain/model.go").write_text(
+                'package domain\nimport _ "net/http"\nvar OK = 1\n'
+            )
+            bad_go = subprocess.run(
+                ["go", "test", "./verification/tests/architecture/..."],
+                cwd=go_proj,
+                text=True,
+                capture_output=True,
+                env=go_env,
+            )
+            self.assertNotEqual(bad_go.returncode, 0)
+            self.assertIn("forbidden external package", bad_go.stdout)

@@ -5,7 +5,7 @@ import unittest
 
 class Labels(unittest.TestCase):
     def test_cli(self) -> None:
-        command = [sys.executable, "-m", "@cli.command"]
+        command = [sys.executable, "-m", "@cli.cli"]
         for args, code, out, error in (
             ([" demo "], 0, "demo\n", ""),
             ([" ok "], 0, "ok\n", ""),
@@ -30,7 +30,7 @@ class Labels(unittest.TestCase):
 
     def test_import(self) -> None:
         result = subprocess.run(
-            [sys.executable, "-c", "import @cli.command"],
+            [sys.executable, "-c", "import @cli.cli"],
             capture_output=True,
             timeout=10,
         )

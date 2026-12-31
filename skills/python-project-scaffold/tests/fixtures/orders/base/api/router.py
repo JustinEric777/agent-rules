@@ -2,7 +2,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 from wsgiref.types import StartResponse, WSGIEnvironment
 
-from bootstrap.orders import execute
+from bootstrap import execute
 
 
 def application(environ: WSGIEnvironment, start_response: StartResponse) -> list[bytes]:

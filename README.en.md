@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English · [Engineering workspace guide (Chinese)](docs/engineering-workspace-rules.md)
 
-Maintain six user skills, two optional project skills, Python conventions, scaffolding, planning and session tools in one repository. Install once per machine and opt in per project. Each application keeps its own code, private skills, tasks and verification records.
+Maintain six user skills, four optional project skills, Python/Go/frontend conventions, scaffolding, planning and session tools in one repository. Install once per machine and opt in per project. Each application keeps its own code, private skills, tasks and verification records.
 
 ## Install or update with one command
 
@@ -25,23 +25,32 @@ The installer locks updates, switches directories individually and rolls back ha
 
 ## Optional project skills
 
-The default install updates six user skills only. Select either or both of these project skills for the target’s `.agents/skills/`. Replace the path with a real project root. For a single skill keep just one `--skill NAME` pair. Review the preview before writing.
+The default install updates six user skills only. Select any of these four project skills for the target’s `.agents/skills/`. Replace the path with a real project root. For a single skill keep just one `--skill NAME` pair. Review the preview before writing.
 
-- [ai-model-inference](project-skills/ai-model-inference/SKILL.md) covers inference adapters, registration, caching and resource ownership. Use its static checker only with compatible layouts.
+- [ai-model-inference](project-skills/ai-model-inference/SKILL.md) covers inference adapters, multi-backend isolation, registration, caching and resource ownership. Use its static checker only with compatible layouts.
 - [ui-polish-system](project-skills/ui-polish-system/SKILL.md) reviews page layout, interaction, responsive behavior and design systems against the existing brand and components.
+- [go-project-engineering](project-skills/go-project-engineering/SKILL.md) covers Go single-file assembly, isomorphic API layout, interface-decoupled workflows, native CGO isolation and dual-level DAG gates.
+- [frontend-engineering](project-skills/frontend-engineering/SKILL.md) covers React/TS/Vite unidirectional layer and cycle gates, backend-frontend contract sync and tiered Playwright testing.
 
 ```bash
 python3 -I -B install.py --project /path/to/project --skill ai-model-inference --skill ui-polish-system --dry-run
 python3 -I -B install.py --project /path/to/project --skill ai-model-inference --skill ui-polish-system
 ```
 
-Choose a project with Git, README.md, AGENTS.md, pyproject.toml or package.json. Repeat the same command to update selected skills. Each project keeps its own fingerprints in `.agents/.agent-rules.json`. Unselected skills stay untouched. Back up and review customized copies first. A conflict stops the batch. Check the project’s Git ignore policy separately. This operation leaves user skills and Plan setup untouched.
+Choose a project with Git, README.md, AGENTS.md, pyproject.toml, package.json, go.mod or Makefile. Repeat the same command to update selected skills. Each project keeps its own fingerprints in `.agents/.agent-rules.json`. Unselected skills stay untouched. Back up and review customized copies first. A conflict stops the batch. Check the project’s Git ignore policy separately. This operation leaves user skills and Plan setup untouched.
 
 ## Use in an application
 
-- **Empty repository** — Ask Codex to use `$python-project-scaffold` to preview and initialize a Python project and workspace around the first real use case.
-- **Existing application** — Start with a read-only `$python-project-alignment audit`. Use plan and apply for one flow at a time, preserving interfaces, data and assertions.
-- **Planning tools only** — Run the following from a project with README.md, AGENTS.md or pyproject.toml. Review the preview before writing.
+After installation, start a fresh Codex session in the **target project root**. The guide links below open copyable prompts in Chinese. Replace the example use case with your own.
+
+| Task | How to start |
+|---|---|
+| [Create a Python project](docs/engineering-workspace-rules.md#新建-python-项目) | Use `$python-project-scaffold` to confirm the model and reasoning effort, then build the project and workspace around one real use case |
+| [Align an existing project](docs/engineering-workspace-rules.md#存量项目单次会话对齐) | Use `$python-project-alignment` to audit first and migrate one authorized flow at a time. Preserve public commands, imports and deployment contracts |
+| [Add a command or feature](docs/engineering-workspace-rules.md#日常新增命令或业务能力) | Describe the behavior and acceptance criteria. Reuse existing entry points, domain rules and write paths |
+| [Adopt updated rules](docs/engineering-workspace-rules.md#同步最新规则到已有项目) | Check the user installation, workspace and root instructions separately. Decide on source migration independently |
+
+- **Planning tools only** — Run the following from a project with README.md, AGENTS.md, pyproject.toml, go.mod, package.json or Makefile (add `--profile general` for Go/frontend/non-Python repos to omit the Python dependency checker; pure `go.mod` repos select `general` automatically). Review the preview before writing.
 
 ```bash
 S="$HOME/.agents/skills/python-project-scaffold"
@@ -51,7 +60,7 @@ python3 -I -B plan/tools/workspace.py check
 python3 -I -B plan/tools/session.py list
 ```
 
-For an existing workspace, start with `python3 -I -B plan/tools/workspace.py status`. To upgrade, preview with `python3 -I -B plan/tools/workspace.py upgrade --dry-run`, then remove the preview flag after review. Installing skills and upgrading a project are separate actions. Current workspace template [0.6.0](skills/python-project-scaffold/assets/VERSION). [Upgrade, repair, export and recovery](skills/python-project-scaffold/references/workspace.md) · [Explicit session handoff](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
+For an existing workspace, start with `python3 -I -B plan/tools/workspace.py status`. To upgrade, preview with `python3 -I -B plan/tools/workspace.py upgrade --dry-run`, then remove the preview flag after review. Installing skills and upgrading a project are separate actions. Current workspace template [0.8.0](skills/python-project-scaffold/assets/VERSION). [Upgrade, repair, export and recovery](skills/python-project-scaffold/references/workspace.md) · [Explicit session handoff](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
 
 ## Python entry points
 
@@ -65,7 +74,7 @@ python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3
 python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi
 ```
 
-The default cli,workflow uses `python -m cli.command`. Select workflow,api for WSGI `api.router:application` or workflow,fastapi for ASGI `api.app:app`. Add cli to share one workflow across both protocols. Only add server to FastAPI when running `python -m api.server` in the foreground. Preserve external hosting and existing management commands. From an existing project root run `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"` for a read-only inventory before migrating one use case at a time.
+When wiring is needed, use one `bootstrap.py` at the source root. Keep the CLI in `cli/cli.py` and extract helpers only for independent responsibilities. The default cli,workflow uses `python -m cli.cli`. Select workflow,api for WSGI `api.router:application` or workflow,fastapi for ASGI `api.app:app`. Add cli to share one workflow across both protocols. Only add server to FastAPI when running `python -m api.server` in the foreground. Preserve external hosting and existing management commands. From an existing project root run `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"` for a read-only inventory before migrating one use case at a time.
 
 install.py writes a single JSON plan to stdout and diagnostics and backup notices to stderr. Early errors may leave stdout empty. Confirm success via exit status, installed digests and a second preview.
 
@@ -98,6 +107,6 @@ python3 -I -B -m unittest discover -s tests -v
 
 Tests use a temporary HOME for installs, repeat runs, updates, conflicts, locking, rollback and detached workspaces. Optional pytest discovery defaults to the root tests directory. Select focused [scaffold tests](skills/python-project-scaffold/SKILL.md) when changing templates. Review the file list, sensitive content and third-party terms before committing. Include versioning, migration and rollback for managed changes. See [AGENTS.md](AGENTS.md).
 
-[Before delivery](docs/engineering-workspace-rules.md#交付前核对), reconcile behavior, evidence and documentation. Split work when acceptance or rollback is independent. Agents maintain tasks and checkpoints by delivery goal, even without an explicit planning request. Resume explicitly. Analysis alone makes no changes. Preview direct upgrades only from 0.5.0 or 0.5.1 on a private copy. For 0.4.0 or earlier, verify a historical kit using the [support window](skills/python-project-scaffold/references/workspace.md). Check managed digests, capabilities and local edits. Map actual imports before enabling entrypoint restrictions.
+[Before delivery](docs/engineering-workspace-rules.md#交付前核对), reconcile behavior, evidence and documentation. Split work when acceptance or rollback is independent. Agents maintain tasks and checkpoints by delivery goal, even without an explicit planning request. Resume explicitly. Analysis alone makes no changes. Preview direct upgrades only from 0.7.0 on a private copy. For 0.6.x or earlier, verify a historical kit using the [support window](skills/python-project-scaffold/references/workspace.md). Check managed digests, capabilities and local edits. Map actual imports before enabling entrypoint restrictions.
 
 [Resource lifecycle](skills/python-project-scaffold/references/resource-lifecycle.md) · [Contracts and migrations](skills/python-project-scaffold/references/contracts-and-migrations.md) · [Verification](skills/python-project-scaffold/references/verification.md)

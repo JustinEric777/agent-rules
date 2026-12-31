@@ -27,9 +27,9 @@ workflow = ["orders", "shipping"]
 
 静态检查不能证明动态导入、运行期回调与事件环、SQL 归属、框架注入、第三方包装或排除范围外的调用。检查报告中的写入和调用者是线索。评审数据写入点，以普通入口验证失败回滚、原件保留及其他进程回读。
 
-报告里的 skipped 包括默认未扫描的目录和链接。盘点时对照版本库文件核对，特别是被默认跳过的 storage、output、logs，顶层有 Python 文件时必须审查并用 include 纳入。tests、plan、缓存、环境与第三方目录不应存放业务包。src 安装布局需设置 root="src/包名"、package="包名"，下属模块名省略包名前缀。角色为 api、cli、entry（已有启动脚本）、bootstrap、workflow、domain:业务名、db、store、task、config、schemas、utils。公开模块采用精确匹配。检查器会标记直接的 SQL 写字面量、常见文件写入和驱动导入。运行时拼接 SQL、经第三方封装的写操作及调用者真实身份仍需核实。
+报告里的 skipped 包括默认未扫描的目录和链接。盘点时对照版本库文件核对，特别是被默认跳过的 storage、output、logs，顶层有 Python 文件时必须审查并用 include 纳入。tests、plan、缓存、环境与第三方目录不应存放业务包。src 安装布局需设置 root="src/包名"、package="包名"，下属模块名省略包名前缀。角色为 api、sdk_entry、cli、entry（已有启动脚本）、bootstrap、workflow、domain:业务名、ai_pipeline、ai_model、db、store、task、config、logging、schemas、utils。采用按领域垂直分包的模块化单体时，可将 `领域.services` 登记为 `workflow` 角色以承接协议层调用，同时保持 `api` 不直连原始 `domain:*`。公开模块支持精确模块名或非私有包前缀（如 `"orders.public.*"`）。检查器对非 `db` 层的直接 SQL 写入与核心域/协议层的直接文件写入报硬错误，对 `cli`/`entry` 层的普通文件 I/O 记入人工复核线索；运行时拼接 SQL、经第三方封装的写操作及调用者真实身份仍需核实。
 
-CLI 与 HTTP 不互调，业务层不导入协议框架。管理型 CLI 可另设更严的标准库限制。详见[执行入口](entrypoints.md)。
+装配角色仍登记为 `bootstrap`，文件固定为源码根下的 `bootstrap.py`。CLI 包登记为 `cli`，核心模块为 `cli.cli`。CLI 与 HTTP 不互调，业务层不导入协议框架。管理型 CLI 可另设更严的标准库限制。详见[执行入口](entrypoints.md)。
 
 ## 静态依赖图和入口限制
 
@@ -39,8 +39,26 @@ CLI 与 HTTP 不互调，业务层不导入协议框架。管理型 CLI 可另�
 
 ```toml
 [tool.engineering.entry_forbidden]
-"cli.command" = ["api.server", "torch"]
+"cli.cli" = ["api.server", "torch"]
 "api.query" = ["db", "sqlite3", "psycopg"]
 ```
 
 检查直接、传递导入和父包初始化，按每个禁用前缀报告最短命中路径。限制表不是完整标准库允许表。管理命令若有标准库白名单仍执行原门禁。运行时插件、间接副作用、外部进程和真实写入归属须由隔离入口补证。
+
+## 单点导入与多后端隔离（可选）
+
+需要强约束关键驱动、动态导入或推理后端物理隔离时，可在 `[tool.engineering]` 追加声明式规则：
+
+```toml
+[tool.engineering.single_owner_imports]
+"sqlite3" = ["db.connection"]
+"importlib.import_module" = ["ai.model.factory"]
+
+[tool.engineering.isolated_packages]
+"ai.model.shared" = ["onnxruntime", "rknn", "rknnlite", "openvino"]
+"ai.model.onnx" = ["ai.model.rk3588"]
+"ai.model.rk3588" = ["ai.model.onnx"]
+```
+
+- `single_owner_imports` 限制指定导入或动态导入调用仅允许出现在登记的唯一模块中。
+- `isolated_packages` 限制指定子包禁止导入所列本地或第三方前缀，保证共享预处理零推理运行时、多硬件后端互不交叉。

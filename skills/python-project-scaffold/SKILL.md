@@ -22,8 +22,8 @@ description: "新建 Python 空仓、首次建立骨架或明确接入、升级�
 
 ## 初始化与验收
 
-1. **新建**　仅空仓使用 `python -B scripts/init_project.py --target /项目 --name orders --python 3.12 --layout root --features cli,workflow`。先读[执行入口](references/entrypoints.md)。可选 src 布局、sqlite 或 postgresql。纯 HTTP 用 workflow,api 或 workflow,fastapi，双入口追加 cli，仅 FastAPI 需要前台进程才追加 server。数据库样例从相邻 python-db-engineering/assets 读取。每个写入步骤先用 --dry-run，比对 add、keep、update、conflict、missing 后用相同参数执行。
-2. **工作区**　新项目生成后或已有仓库明确只接入规则时运行 `python -B scripts/init_workspace.py --target /项目`。默认只补 plan。当前 0.6.0 只接受已登记的 0.5.0 或 0.5.1 直升。更早版本先核实历史工具和回退来源。已有本地维护入口时用 plan/tools/workspace.py 查看和维护。仅工作区模式不运行空仓初始化器，不改产品源码、依赖、根配置或现有计划。见 [版本与恢复](references/workspace.md)。已存在内容先检查差异。
+1. **新建**　仅空仓使用 `python -B scripts/init_project.py --target /项目 --name orders --python 3.12 --layout root --features cli,workflow`。先读[执行入口](references/entrypoints.md)。CLI 只以 cli/cli.py 为入口，优先在文件内组织函数。需要具体依赖装配时只用源码根的 bootstrap.py。可选 src 布局、sqlite 或 postgresql。纯 HTTP 用 workflow,api 或 workflow,fastapi，双入口追加 cli，仅 FastAPI 需要前台进程才追加 server。数据库样例从相邻 python-db-engineering/assets 读取。每个写入步骤先用 --dry-run，比对 add、keep、update、conflict、missing 后用相同参数执行。
+2. **工作区**　新项目生成后或已有仓库明确只接入规则时运行 `python -B scripts/init_workspace.py --target /项目`。默认只补 plan。当前 0.8.0 只接受已登记的 0.7.0 直升。Go/前端/多语言项目可加 `--profile general` 仅接入 `plan` 与 `session` 能力。更早版本先核实历史工具和回退来源。已有本地维护入口时用 plan/tools/workspace.py 查看和维护。仅工作区模式不运行空仓初始化器，不改产品源码、依赖、根配置或现有计划。见 [版本与恢复](references/workspace.md)。已存在内容先检查差异。
 3. **实现**　替换标签示例与测试，只创建本次业务所需模块。在 README 和架构说明写明普通入口与实际职责，按[归属判断](references/module-boundaries.md)与[代码风格](references/coding-style.md)更新 modules、public 和 allowed。三轮合成业务由 tests/order_sample.py 读取 tests/fixtures/orders，仅在隔离测试使用。夹具随 Skill 安装，禁止复制进普通项目。遇到已有业务需要迁移时先审查。
 4. **验收**　按目标项目复现成功、典型失败、保存与回滚，默认产品测试已执行架构门禁，避免重复调用。核对 Ruff、依赖及产品测试与 plan/tests 的分离。交付实测命令、证据、未覆盖范围。生成项目运行时不应依赖个人工具目录。
 

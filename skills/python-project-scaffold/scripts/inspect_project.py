@@ -5,6 +5,7 @@ import ast
 import json
 import os
 import re
+import sys
 import tomllib
 from collections import deque
 from graphlib import CycleError, TopologicalSorter
@@ -88,22 +89,28 @@ def imports(tree, package):
 
 
 # A project may narrow these directions, never grant another direction.
-BASE = {"schemas", "utils"}
+BASE = {"schemas", "utils", "logging"}
 POLICY = {
-    "api": BASE | {"workflow", "bootstrap", "task"},
-    "cli": BASE | {"workflow", "bootstrap"},
-    "entry": {"cli", "api"},
-    "bootstrap": BASE | {"db", "store", "config", "workflow", "domain", "task"},
-    "workflow": BASE | {"domain", "task"},
-    "domain": BASE | {"domain"},
+    "api": BASE | {"workflow", "bootstrap", "task", "config"},
+    "sdk_entry": BASE | {"workflow", "config", "ai_pipeline"},
+    "cli": BASE | {"workflow", "bootstrap", "config"},
+    "entry": {"cli", "api", "sdk_entry"},
+    "bootstrap": BASE
+    | {"db", "store", "config", "workflow", "domain", "task", "ai_pipeline"},
+    "workflow": BASE | {"domain", "task", "config", "ai_pipeline"},
+    "domain": BASE | {"domain", "task"},
+    "ai_pipeline": BASE | {"ai_model", "config"},
+    "ai_model": BASE | {"config"},
     "db": BASE | {"domain", "config", "task"},
     "store": BASE | {"domain", "config"},
-    "config": BASE,
+    "config": {"schemas", "utils"},
     "task": BASE,
+    "logging": {"config", "schemas", "utils"},
     "schemas": set(),
     "utils": set(),
 }
 DRIVERS = {"sqlite3", "psycopg", "psycopg2", "asyncpg", "sqlalchemy", "aiosqlite"}
+SQL_WRITES = {"execute", "executemany", "commit"}
 
 
 def role(value):
@@ -116,6 +123,42 @@ def strings(values):
 
 def scope(name, key):
     return name == key or name.startswith(key + ".")
+
+
+def is_public_dunder(name):
+    return (
+        len(name) > 4
+        and name.startswith("__")
+        and name.endswith("__")
+        and not name[2:-2].startswith("_")
+        and not name[2:-2].endswith("_")
+    )
+
+
+def has_private_or_wildcard(raw, module):
+    if any(k.startswith("_") or k == "*" for k in module.split(".")):
+        return True
+    if raw == module:
+        return False
+    suffix = raw.removeprefix(module + ".")
+    return any(
+        k == "*" or (k.startswith("_") and not is_public_dunder(k))
+        for k in suffix.split(".")
+    )
+
+
+def parse_source(path, file, minimum):
+    try:
+        return ast.parse(path.read_bytes(), file)
+    except SyntaxError as exc:
+        match = re.search(r">=\s*3\.(\d+)", minimum or "")
+        if match and sys.version_info < (3, int(match[1])):
+            cur = f"{sys.version_info.major}.{sys.version_info.minor}"
+            raise SyntaxError(
+                f"{exc} (interpreter Python {cur} < requires-python {minimum}; "
+                "use project .venv/bin/python)"
+            ) from None
+        raise
 
 
 def style(root, project):
@@ -196,6 +239,39 @@ def explicit_write(call, op):
             )
         )
     return False
+
+
+def dotted(value):
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and all(k.isidentifier() for k in value.split("."))
+    )
+
+
+def validate_rule_map(mapping, label, modules, errors, *, require_owner_mod=False):
+    if not isinstance(mapping, dict):
+        raise ValueError(f"invalid {label}")
+    clean = {}
+    for key, values in mapping.items():
+        if not dotted(key) or not strings(values) or not values:
+            errors.append(f"invalid {label} for {key}")
+            continue
+        if require_owner_mod:
+            if not any(v in modules for v in values) or any(
+                v not in modules for v in values
+            ):
+                errors.append(f"invalid {label} target for {key}")
+                continue
+        else:
+            if not any(scope(m, key) for m in modules):
+                errors.append(f"unknown {label} package {key}")
+                continue
+            if any(not dotted(v) for v in values):
+                errors.append(f"invalid {label} limit for {key}")
+                continue
+        clean[key] = list(values)
+    return clean
 
 
 def restricted_paths(policy, targets, modules, errors):
@@ -332,6 +408,8 @@ def inspect(root):
         "include",
         "exclude",
         "entry_forbidden",
+        "single_owner_imports",
+        "isolated_packages",
     }:
         errors.append("unknown engineering settings")
     if prefix and (
@@ -373,20 +451,57 @@ def inspect(root):
         ):
             errors.append(f"{k}: invalid role {v}")
         reserved = k.partition(".")[0]
-        if reserved in POLICY and reserved != r:
+        subroles = {"api": {"sdk_entry"}}
+        if (
+            reserved in POLICY
+            and reserved != r
+            and not ("." in k and r in subroles.get(reserved, set()))
+        ):
             errors.append(f"{k}: reserved role {reserved}")
         for dst in allowed.get(k, []):
             if dst not in roles:
                 errors.append(f"{k}: unknown target {dst}")
             elif dst == k or roles[dst] not in POLICY.get(r, set()):
                 errors.append(f"{k} -> {dst}: forbidden role direction")
+    public_exact = set()
+    public_prefixes = set()
     for mod in public:
-        if (
+        if mod.endswith(".*"):
+            base_pub = mod.removesuffix(".*")
+            if (
+                not dotted(base_pub)
+                or not any(scope(m, base_pub) for m in modules)
+                or roles.get(owner(base_pub)) != "domain"
+                or any(x.startswith("_") for x in base_pub.split("."))
+            ):
+                errors.append("invalid public module " + mod)
+            else:
+                public_prefixes.add(base_pub)
+        elif (
             mod not in modules
             or roles.get(owner(mod)) != "domain"
             or any(x.startswith("_") for x in mod.split("."))
         ):
             errors.append("invalid public module " + mod)
+        else:
+            public_exact.add(mod)
+
+    def is_public_domain(mod):
+        return mod in public_exact or any(scope(mod, p) for p in public_prefixes)
+
+    single_owners = validate_rule_map(
+        rules.get("single_owner_imports", {}),
+        "single_owner_imports",
+        modules,
+        errors,
+        require_owner_mod=True,
+    )
+    isolated = validate_rule_map(
+        rules.get("isolated_packages", {}),
+        "isolated_packages",
+        modules,
+        errors,
+    )
     layers = {owner(m): set() for m in modules}
     contexts = {v: set() for v in registry.values() if v.startswith("domain:")}
     writes = []
@@ -399,13 +514,14 @@ def inspect(root):
     package_sources = {}
     targets = {k: [] for k in modules}
     entries = []
+    minimum = project.get("project", {}).get("requires-python", "")
     for m, path in modules.items():
         src = owner(m)
         r = roles.get(src)
         file = str(path.relative_to(root))
         if src and src not in registry:
             errors.append(f"{file}: unregistered {src}")
-        tree = ast.parse(path.read_bytes(), file)
+        tree = parse_source(path, file, minimum)
         if not m and any(
             not isinstance(n, ast.Expr)
             or not isinstance(n.value, ast.Constant)
@@ -429,11 +545,32 @@ def inspect(root):
                     "add",
                 }:
                     writes.append(f"{file}:{n.lineno} {op} ({src})")
-                    if explicit_write(n, op) and r not in {"db", "store"}:
-                        message = f"direct write {op} outside adapter"
-                        errors.append(f"{file}:{n.lineno} {message}")
+                    if explicit_write(n, op):
+                        bad_sql = op in SQL_WRITES and r != "db"
+                        bad_file = op not in SQL_WRITES and r not in {
+                            "db",
+                            "store",
+                            "cli",
+                            "entry",
+                        }
+                        if bad_sql or bad_file:
+                            message = f"direct write {op} outside adapter"
+                            errors.append(f"{file}:{n.lineno} {message}")
+                        elif op not in SQL_WRITES and r in {"cli", "entry"}:
+                            review.append(f"{file}:{n.lineno} file write {op} in {r}")
                 if op in {"import_module", "__import__"}:
                     review.append(f"{file}:{n.lineno} dynamic import")
+                    dyn_key = (
+                        "importlib.import_module"
+                        if op == "import_module"
+                        else "__import__"
+                    )
+                    allowed_dyn = single_owners.get(dyn_key)
+                    if allowed_dyn and m not in allowed_dyn:
+                        owners_str = ", ".join(allowed_dyn)
+                        errors.append(
+                            f"{file}:{n.lineno} -> {dyn_key} restricted to {owners_str}"
+                        )
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
                 node.name in ("main", "application", "app") or node.decorator_list
@@ -466,6 +603,18 @@ def inspect(root):
                 errors.append(location + " framework in core")
             local = target.removeprefix(prefix + ".") if prefix else target
             targets[m].append((local, location))
+            for key, allowed_mods in single_owners.items():
+                if (scope(target, key) or scope(local, key)) and m not in allowed_mods:
+                    owners_str = ", ".join(allowed_mods)
+                    errors.append(f"{location} restricted to {owners_str}")
+            for pkg, limits in isolated.items():
+                if scope(m, pkg):
+                    for limit in limits:
+                        if scope(target, limit) or scope(local, limit):
+                            errors.append(
+                                f"{location} isolated package {pkg} "
+                                f"cannot import {limit}"
+                            )
             if prefix and not scope(target, prefix):
                 if target.partition(".")[0] in top:
                     errors.append(location + " missing package prefix")
@@ -498,10 +647,10 @@ def inspect(root):
                 permitted = POLICY.get(r, set())
                 if dst not in allowed.get(src, []) or roles.get(dst) not in permitted:
                     errors.append(f"{location} forbidden dependency {src} -> {dst}")
-                if any(k.startswith("_") or k == "*" for k in raw.split(".")):
+                if has_private_or_wildcard(raw, t):
                     errors.append(location + " private or wildcard import")
                 if roles.get(dst) == "domain" and registry.get(src) != registry[dst]:
-                    if t not in public:
+                    if not is_public_domain(t):
                         errors.append(location + " not a public domain contract")
                     if r == "domain":
                         a, b = registry[src], registry[dst]

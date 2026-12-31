@@ -1,0 +1,4 @@
+interface:
+  display_name: "前端工程分层与门禁"
+  short_description: "统一 React/TS 单向分层、零循环依赖检查、前后端契约联动与 Playwright 分级测试"
+  default_prompt: "使用 $frontend-engineering 审查当前前端目录分层、静态依赖门禁、前后端契约同步与最小浏览器验证范围。"

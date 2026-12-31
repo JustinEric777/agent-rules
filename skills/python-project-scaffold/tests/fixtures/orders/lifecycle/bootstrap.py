@@ -12,6 +12,14 @@ from workflow.dispatch import OrderLifecycle
 from workflow.orders import OrderService
 
 
+def execute(path: Path, key: str, label: str | None) -> str:
+    with open_connection(path) as connection:
+        initialize_schema(connection)
+        orders = Orders(ItemRepository(connection))
+        service = OrderService(orders)
+        return service.execute(key, label)
+
+
 @contextmanager
 def lifecycle(path: Path) -> Iterator[OrderLifecycle]:
     with open_connection(path) as connection:

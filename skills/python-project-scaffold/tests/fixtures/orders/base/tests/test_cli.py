@@ -9,7 +9,7 @@ class Orders(unittest.TestCase):
     def test_register(self):
         with TemporaryDirectory() as root:
             path = Path(root) / "orders.sqlite"
-            cmd = [sys.executable, "-m", "cli.command", str(path), "key"]
+            cmd = [sys.executable, "-m", "cli.cli", str(path), "key"]
             out = subprocess.check_output([*cmd, " O'Neil "], text=True)
             self.assertEqual(out, "O'Neil\n")
             conflict = subprocess.run([*cmd, "new"], capture_output=True, text=True)

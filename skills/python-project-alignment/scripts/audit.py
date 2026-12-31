@@ -137,8 +137,122 @@ def launchers(root):
                     }
 
 
+def layout_notes(modules):
+    """Review conventional paths without declaring public entry points obsolete."""
+    bootstrap = [
+        path
+        for key, path in modules.items()
+        if key.startswith("bootstrap.")
+        or (key == "bootstrap" and Path(path).name == "__init__.py")
+    ]
+    if bootstrap:
+        yield f"{min(bootstrap)}  所在装配包共 {len(bootstrap)} 个文件。检查公开导入后收敛到单个 bootstrap.py。"
+    cli = {key for key in modules if key.startswith("cli.")}
+    if (cli or "cli" in modules) and "cli.cli" not in cli:
+        yield "核实既有 CLI 调用者，建议以 cli/cli.py 为唯一入口。"
+    for key in sorted(cli & {"cli.command", "cli.main", "cli.run", "cli.__main__"}):
+        yield f"{modules[key]} 核对是否承担公开命令，未经授权保留原契约。"
+
+
+USER_SKILLS = {
+    "python-project-scaffold",
+    "python-project-alignment",
+    "python-db-engineering",
+    "karpathy-guidelines",
+    "project-doc-creator",
+    "pyinstaller-packaging",
+}
+PROJECT_SKILLS = {
+    "ai-model-inference",
+    "ui-polish-system",
+    "go-project-engineering",
+    "frontend-engineering",
+}
+RETIRED_SKILLS = {"postgresql-db-creator"}
+EXT_PATH_RE = re.compile(
+    r"(?:^|[\s\"'=:(])(/(?:data|home|Users|srv|opt)/[\w.-]+/[\w.-]+)"
+)
+
+
+def workspace_hygiene(root):
+    """Read-only checks for shadowed skills and cross-project .codex leftovers."""
+    findings = []
+    agents_dir = root / ".agents"
+    if agents_dir.is_dir() and agents_dir.resolve() == agents_dir:
+        backups = sorted(
+            p.name
+            for p in agents_dir.iterdir()
+            if p.name.startswith(".agent-rules-") and p.is_dir()
+        )
+        if backups:
+            findings.append(
+                f".agents/ 残留更新备份目录 {', '.join(backups)}，核对后可按需清理。"
+            )
+        skills_dir = agents_dir / "skills"
+        if skills_dir.is_dir() and skills_dir.resolve() == skills_dir:
+            present = {p.name for p in skills_dir.iterdir() if p.is_dir()}
+            shadowed = sorted(present & USER_SKILLS)
+            if shadowed:
+                findings.append(
+                    f".agents/skills/ 存在与用户级同名目录（遮蔽风险）：{', '.join(shadowed)}。"
+                )
+            retired = sorted(present & RETIRED_SKILLS)
+            if retired:
+                findings.append(
+                    f".agents/skills/ 存在已退役 Skill 目录：{', '.join(retired)}。"
+                )
+            if (present & PROJECT_SKILLS) and not (
+                agents_dir / ".agent-rules.json"
+            ).is_file():
+                findings.append(
+                    ".agents/ 含可选项目 Skill 但缺少 .agent-rules.json，建议核对后通过 install.py --project 纳管。"
+                )
+    codex_dir = root / ".codex"
+    if codex_dir.is_dir() and codex_dir.resolve() == codex_dir:
+        root_resolved = root.resolve()
+        candidates = []
+        for sub, pattern in (("rules", "*.rules"), ("agents", "*.toml")):
+            folder = codex_dir / sub
+            if folder.is_dir() and folder.resolve() == folder:
+                candidates.extend(sorted(folder.glob(pattern)))
+        for file in candidates:
+            if (
+                file.resolve() != file
+                or not file.is_file()
+                or file.stat().st_size > 262144
+            ):
+                continue
+            rel = file.relative_to(root).as_posix()
+            text = file.read_text(errors="replace")
+            seen_ext = set()
+            for match in EXT_PATH_RE.finditer(text):
+                ref = Path(match[1])
+                if (
+                    ref != root_resolved
+                    and not ref.is_relative_to(root_resolved)
+                    and not root_resolved.is_relative_to(ref)
+                    and str(ref) not in seen_ext
+                ):
+                    seen_ext.add(str(ref))
+                    findings.append(
+                        f"{rel} 引用外部项目路径 {ref}，核对是否跨项目复制残留。"
+                    )
+            if file.suffix == ".rules":
+                for block in re.findall(r"prefix_rule\((.*?)\n\)", text, re.S):
+                    if re.search(
+                        r'decision\s*=\s*["\']allow["\']', block
+                    ) and re.search(r"(?:必须确认|需确认|must confirm)", block, re.I):
+                        findings.append(
+                            f"{rel} 存在 decision=allow 与必须确认说明矛盾的 prefix_rule。"
+                        )
+    return findings
+
+
 def review_project(root, data):
     data["entrypoints"] = list(launchers(root))
+    data["hygiene"] = workspace_hygiene(root)
+    yield from data["hygiene"]
+    yield from layout_notes(data.get("modules", {}))
     owners = {}
     for name in data.get("modules", {}).values():
         path = root / name

@@ -17,7 +17,7 @@ description: "明确要求将已有 Python 工程的架构、模块边界或代�
 
 审计时结合代码设计文档解释重复回调和原样转发提示。核对依赖生命周期、状态归属、职责集中、重复业务规则与契约保护。没有实际收益时保留简单函数或适配器。提示和类的数量不改变门禁结论。architecture_tests 仅表示检测到可能的测试文件和同源快照，执行前需确认项目测试框架和真实发现范围。已有等效门禁时优先复用。
 
-涉及入口时先读相邻 scaffold 的 references/entrypoints.md。audit 的 entrypoints 给出源码行、参数、子命令、应用与路由候选。结合 scripts、imports、callers 和 possible_writes 追到用例及写入方。entry_write_overlap 仅提示多个入口出现同名写操作。只静态提取根目录与 scripts/ 下不超过 256 KiB 的普通 .sh 中简单启动行。动态注册、命令别名、框架别名、外部部署、鉴权和实际资源释放需人工核对，不执行被审代码。仅 --check 的硬错误阻断，建议交由评审。
+先盘点源码根的 bootstrap.py 和 cli/cli.py。装配按单文件收敛。CLI 默认一个实现文件，先区分真正的辅助职责和纯转发。历史公开命令、导入、console script、冻结入口和部署脚本逐个核实调用者。布局偏差作为建议报告，不授权时保留原契约，不自动创建别名或第二个入口。涉及入口时先读相邻 scaffold 的 references/entrypoints.md。audit 的 entrypoints 给出源码行、参数、子命令、应用与路由候选。结合 scripts、imports、callers 和 possible_writes 追到用例及写入方。entry_write_overlap 仅提示多个入口出现同名写操作。只静态提取根目录与 scripts/ 下不超过 256 KiB 的普通 .sh 中简单启动行。动态注册、命令别名、框架别名、外部部署、鉴权和实际资源释放需人工核对，不执行被审代码。仅 --check 的硬错误阻断，建议交由评审。
 
 plan 记录管理、远程客户端、本机业务、HTTP 和前台进程各自调用者、参数默认值、响应、双流、退出码、权限、托管方及回读。apply 每次只提取一条共享用例，保留原导入串、命令与项目标准库限制。验证一次请求一次写入和失败保留，异常只恢复本步。
 

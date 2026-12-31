@@ -3,8 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from bootstrap.dispatch import dispatch, lifecycle
-from bootstrap.orders import execute
+from bootstrap import dispatch, execute, lifecycle
 from db.connection import open_connection
 from db.shipments import Shipments
 from workflow import dispatch as dispatch_module

@@ -136,14 +136,14 @@ else:
     raise AssertionError("missed breaking change")
 assert snapshot(project)["register.py"] == before["register.py"]
 files = {
-    "register.py": """from cli.command import main
+    "register.py": """from cli.cli import main
 
 if __name__ == "__main__":
     raise SystemExit(main())
 """,
     "api/router.py": """from urllib.parse import parse_qs
 
-from bootstrap.orders import execute
+from bootstrap import execute
 
 
 def application(environ, start_response):
@@ -155,9 +155,9 @@ def application(environ, start_response):
     start_response("200 OK", [])
     return [record.encode()]
 """,
-    "cli/command.py": """import sys
+    "cli/cli.py": """import sys
 
-from bootstrap.orders import execute
+from bootstrap import execute
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -169,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     return 0
 """,
-    "bootstrap/orders.py": """from store.orders import save
+    "bootstrap.py": """from store.orders import save
 from workflow.orders import register
 
 
@@ -232,20 +232,34 @@ for name, data in files.items():
     path.write_text(data)
 contract()
 report = json.loads(audit_target(project, "--check"))
-assert sorted(report["callers"]["bootstrap.orders"]) == ["api.router", "cli.command"]
+assert sorted(report["callers"]["bootstrap"]) == ["api.router", "cli.cli"]
 assert not report["entry_write_overlap"]
 assert not report["style"]["review"]
 assert not report["review"]["must_fix"] and not report["review"]["recommend"]
 settings = run(
-    "ruff", "check", "--no-cache", "--show-settings", "cli/command.py", cwd=project
+    "ruff", "check", "--no-cache", "--show-settings", "cli/cli.py", cwd=project
 )
 assert "88" in settings and (
     "3.12" in settings or "Py312" in settings or "py312" in settings
 ), settings[:500]
-assert report["callers"]["store.orders"] == ["bootstrap.orders"]
+assert report["callers"]["store.orders"] == ["bootstrap"]
 assert not any("workflow/" in e for e in report["possible_writes"] if "write_text" in e)
 run("ruff", "check", "--no-cache", "--select", "E4,E7,E9,F,I", ".", cwd=project)
 run("ruff", "format", "--no-cache", "--check", ".", cwd=project)
+# Existing public names are findings, not permission to rewrite the target.
+legacy = WORK / "layout"
+shutil.copytree(project, legacy)
+(legacy / "bootstrap").mkdir()
+(legacy / "bootstrap.py").rename(legacy / "bootstrap" / "__init__.py")
+(legacy / "cli/cli.py").rename(legacy / "cli/command.py")
+(legacy / "register.py").write_text("from cli.command import main\n")
+before_layout = snapshot(legacy)
+review = json.loads(audit_target(legacy, "--check"))["review"]
+assert not review["must_fix"]
+for expected in ("bootstrap.py", "cli/cli.py", "cli/command.py"):
+    assert any(expected in note for note in review["recommend"])
+assert snapshot(legacy) == before_layout
+
 # Additional review cases live outside the original contract fixture.
 probe = WORK / "review"
 shutil.copytree(project, probe)
@@ -330,6 +344,29 @@ assert {
 } <= {(x["kind"], x["value"]) for x in records}
 assert not any("escape.sh" in record["location"] for record in records)
 assert inventory["scripts"] == {"legacy": "manage:main"}
+
+# Hygiene checks detect shadowed/retired skills and cross-project .codex leftovers.
+hygiene = WORK / "hygiene"
+shutil.copytree(project, hygiene)
+(hygiene / ".agents/skills/karpathy-guidelines").mkdir(parents=True)
+(hygiene / ".agents/skills/postgresql-db-creator").mkdir(parents=True)
+(hygiene / ".agents/skills/ai-model-inference").mkdir(parents=True)
+(hygiene / ".agents/.agent-rules-stale").mkdir(parents=True)
+(hygiene / ".codex/rules").mkdir(parents=True)
+(hygiene / ".codex/rules/project.rules").write_text(
+    'prefix_rule(\n'
+    '    pattern = ["python", "-c"],\n'
+    '    decision = "allow",\n'
+    '    justification = "执行前必须确认。",\n'
+    '    match = ["python -C /opt/other-org/other-repo"],\n'
+    ')\n'
+)
+before_hygiene = snapshot(hygiene)
+hygiene_report = json.loads(audit_target(hygiene, "--check"))
+assert snapshot(hygiene) == before_hygiene
+h_notes = "\n".join(hygiene_report["hygiene"])
+for token in ("遮蔽风险", "已退役", ".agent-rules.json", "残留更新备份", "外部项目路径", "decision=allow"):
+    assert token in h_notes, h_notes
 save(
     inventory=[
         "CLI parameters, management and business subcommands",
@@ -346,7 +383,7 @@ save(
     ],
     mode="isolated orders fixture",
     audit_groups=sorted(audit["review"]),
-    ruff_settings="cli/command.py",
+    ruff_settings="cli/cli.py",
     audit_unchanged=before,
     plan_writes=["plan/README.md", "plan/active/project-alignment.md"],
     apply=[

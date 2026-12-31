@@ -76,7 +76,7 @@ version.write_bytes(old)
 detached = home / "detached"
 kit.rename(detached)
 assert "scaffold" in inspect(True)
-assert run(PY, "-B", "-m", "cli.command", " demo ", cwd=project) == "demo\n"
+assert run(PY, "-B", "-m", "cli.cli", " demo ", cwd=project) == "demo\n"
 run(
     PY,
     "-B",
@@ -114,7 +114,7 @@ assert any("tests/test_cli.py" in n for n in nodes) and not any(
 (project / "plan").rename(home / "unplugged")
 assert nodes == default_nodes()
 run(PY, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", cwd=project)
-assert run(PY, "-B", "-m", "cli.command", " demo ", cwd=project) == "demo\n"
+assert run(PY, "-B", "-m", "cli.cli", " demo ", cwd=project) == "demo\n"
 detached.rename(kit)
 db = install(KIT.parent / "python-db-engineering")
 initialize(absent, "--features", "cli,workflow,postgresql")

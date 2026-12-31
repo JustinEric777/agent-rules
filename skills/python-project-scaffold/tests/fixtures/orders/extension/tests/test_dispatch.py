@@ -2,8 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from bootstrap.dispatch import dispatch
-from bootstrap.orders import execute
+from bootstrap import dispatch, execute
 from db.connection import open_connection
 
 
