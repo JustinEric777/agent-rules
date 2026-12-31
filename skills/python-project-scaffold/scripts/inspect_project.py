@@ -620,8 +620,13 @@ def inspect(root):
                     errors.append(location + " missing package prefix")
                 continue
             raw = local
-            if raw.partition(".")[0] not in top:
-                if prefix or raw.partition(".")[0] in registry.keys() | POLICY.keys():
+            head = raw.partition(".")[0]
+            if head not in top:
+                if (
+                    prefix
+                    or head in registry
+                    or (head in POLICY and head not in sys.stdlib_module_names)
+                ):
                     errors.append(location + " unknown local module")
                 continue
             t = raw

@@ -136,7 +136,7 @@ def default_capabilities(root, args):
     if profile == "python" or args.export:
         return ws.CAPS + [ws.OPTION]
     if (
-        (root / "go.mod").is_file()
+        ((root / "go.mod").is_file() or (root / "Cargo.toml").is_file())
         and not (root / "pyproject.toml").is_file()
         and not any(root.glob("*.py"))
     ):
@@ -310,6 +310,7 @@ def main():
             "AGENTS.md",
             "plan/workspace.json",
             "go.mod",
+            "Cargo.toml",
             "package.json",
             "Makefile",
         ]

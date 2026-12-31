@@ -18,6 +18,15 @@ project-skills/go-project-engineering/SKILL.md
 project-skills/go-project-engineering/agents/openai.yaml
 project-skills/go-project-engineering/assets/dag_test.go
 project-skills/go-project-engineering/references/architecture.md
+project-skills/go-project-engineering/references/code-design.md
+project-skills/rust-project-engineering/SKILL.md
+project-skills/rust-project-engineering/agents/openai.yaml
+project-skills/rust-project-engineering/assets/deny.toml
+project-skills/rust-project-engineering/assets/rustfmt.toml
+project-skills/rust-project-engineering/assets/workspace_lints.toml
+project-skills/rust-project-engineering/references/architecture.md
+project-skills/rust-project-engineering/references/code-design.md
+project-skills/rust-project-engineering/scripts/check_workspace_dag.py
 project-skills/ui-polish-system/SKILL.md
 project-skills/ui-polish-system/agents/openai.yaml
 project-skills/ui-polish-system/references/source-data.md
@@ -90,7 +99,9 @@ skills/python-project-scaffold/references/contracts-and-migrations.md
 skills/python-project-scaffold/references/engineering.md
 skills/python-project-scaffold/references/entrypoints.md
 skills/python-project-scaffold/references/module-boundaries.md
+skills/python-project-scaffold/references/observability.md
 skills/python-project-scaffold/references/resource-lifecycle.md
+skills/python-project-scaffold/references/security-baseline.md
 skills/python-project-scaffold/references/verification.md
 skills/python-project-scaffold/references/workspace.md
 skills/python-project-scaffold/scripts/common.py

@@ -19,8 +19,8 @@
 ## 2. 前后端契约联动检查
 
 当后端 API 路径、字段、错误码或流式响应变更时，按序核对：
-1. 后端 OpenAPI/响应契约与前端 `src/types/` 字段一一对应（避免 `any` 兜底）；
-2. `src/services/` 请求编码、超时、取消（`AbortSignal`）与异步竞态防覆盖；
+1. **契约单一真相源**：优先从后端 OpenAPI / JSON Schema 自动生成或快照比对前端 `src/types/`（避免手工抄写漂移与 `any` 兜底）；
+2. **统一错误与异步防竞态**：`src/services/` 统一解析后端结构化错误体（`error_code`、字段校验明细、`request_id`），处理请求编码、超时、取消（`AbortSignal`）与迟到响应防覆盖；
 3. 执行 `npm run lint`、`npm run build`（含 `tsc --noEmit`）、`npm test` 与 `check_dependencies.mjs`。
 
 ## 3. Playwright 浏览器分级验证

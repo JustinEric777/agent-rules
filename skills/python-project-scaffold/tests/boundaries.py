@@ -18,7 +18,7 @@ def put(name, src):
 
 
 put("pyproject.toml", cfg)
-put("orders/public.py", "__version__ = '1.0.0'\ndef get(): pass")
+put("orders/public.py", "import logging\n__version__ = '1.0.0'\ndef get(): pass")
 put("orders/internal.py", "def write(): pass")
 put("shipping/public.py", "from orders.public import __version__, get")
 put("workflow/use.py", "import shipping.public")
@@ -153,7 +153,7 @@ put("orders/public.py", "def bad(:\n")
 put("pyproject.toml", '[project]\nrequires-python = ">=3.99"\n' + leaf)
 syntax_err = json.loads(tool("inspect_project", root, "--check", fail=True))
 assert not syntax_err["configured"] and ".venv/bin/python" in syntax_err["errors"][0]
-put("orders/public.py", "__version__ = '1.0.0'\ndef get(): pass")
+put("orders/public.py", "import logging\n__version__ = '1.0.0'\ndef get(): pass")
 put("pyproject.toml", leaf)
 validate()
 

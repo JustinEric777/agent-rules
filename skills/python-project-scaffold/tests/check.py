@@ -738,6 +738,16 @@ def workspace():
     assert not (go_repo / "plan/tools/inspect_project.py").exists()
     run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=go_repo)
     run(PY, "-I", "-B", "plan/tools/session.py", "list", cwd=go_repo)
+    # Non-Python Rust workspace auto-selects general (plan + session) without inspect_project.py.
+    rs_repo = WORK / "rust-repo"
+    rs_repo.mkdir()
+    (rs_repo / "Cargo.toml").write_text('[workspace]\nmembers = []\n')
+    tool("init_workspace", rs_repo)
+    rs_meta = json.loads((rs_repo / "plan/workspace.json").read_text())
+    assert rs_meta["capabilities"] == ["plan", "session"]
+    assert not (rs_repo / "plan/tools/inspect_project.py").exists()
+    run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=rs_repo)
+    run(PY, "-I", "-B", "plan/tools/session.py", "list", cwd=rs_repo)
     save(
         committed_files=len(original),
         candidate="synthetic existing repository",

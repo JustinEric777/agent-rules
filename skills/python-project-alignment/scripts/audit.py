@@ -167,6 +167,7 @@ PROJECT_SKILLS = {
     "ui-polish-system",
     "go-project-engineering",
     "frontend-engineering",
+    "rust-project-engineering",
 }
 RETIRED_SKILLS = {"postgresql-db-creator"}
 EXT_PATH_RE = re.compile(

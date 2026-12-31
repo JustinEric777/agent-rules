@@ -1,0 +1,19 @@
+# Copy into the workspace root Cargo.toml and add `[lints] workspace = true` in each crate.
+# Only app-native may override `unsafe_code` to "deny" with `unsafe_op_in_unsafe_fn = "deny"`.
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+await_holding_lock = "deny"
+large_futures = "warn"
+needless_pass_by_value = "warn"

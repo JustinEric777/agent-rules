@@ -360,7 +360,7 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
         project.mkdir()
         (project / "package.json").write_text("{}")
         source = self.repo / "project-skills"
-        ai, ui, go_skill, fe_skill = install.PROJECT_SKILLS
+        ai, ui, go_skill, fe_skill, rs_skill = install.PROJECT_SKILLS
         cmd = ["-I", self.repo / "install.py"]
         target = ["--project", project]
         for flags in [
@@ -449,6 +449,19 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
                 if "://" not in link:
                     file = (page.parent / link).resolve()
                     self.assertTrue(file.is_relative_to(page.parent) and file.is_file())
+        # A Rust workspace with Cargo.toml can install rust-project-engineering.
+        rs_repo = self.root / "rs-app"
+        rs_repo.mkdir()
+        (rs_repo / "Cargo.toml").write_text('[workspace]\nmembers = []\n')
+        self.invoke(*cmd, "--project", rs_repo, "--skill", rs_skill)
+        self.assertEqual(
+            {p.name for p in (rs_repo / ".agents/skills").iterdir()}, {rs_skill}
+        )
+        rs_page = rs_repo / ".agents/skills" / rs_skill / "SKILL.md"
+        for link in re.findall(r"\]\(([^)]+)\)", rs_page.read_text()):
+            if "://" not in link:
+                file = (rs_page.parent / link).resolve()
+                self.assertTrue(file.is_relative_to(rs_page.parent) and file.is_file())
 
     def test_project_model_checker(self):
         root = self.root / "sample"
@@ -641,3 +654,113 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
             )
             self.assertNotEqual(bad_go.returncode, 0)
             self.assertIn("forbidden external package", bad_go.stdout)
+
+    def test_rust_project_skill(self):
+        ws = self.root / "rust_ws"
+        ws.mkdir()
+        root_toml = """[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.metadata.engineering]
+domain_crates = ["app-domain-core"]
+domain_forbidden_deps = ["axum", "tokio", "rusqlite"]
+unsafe_allowed_crates = ["app-native"]
+forbid_panics_in_prod = true
+
+[workspace.metadata.engineering.single_owner_deps]
+rusqlite = ["app-db"]
+
+[workspace.metadata.engineering.allowed]
+app-cli = ["app-api", "app-db", "app-native", "app-workflow"]
+app-api = ["app-schemas", "app-workflow"]
+app-workflow = ["app-domain-core", "app-schemas"]
+app-domain-core = ["app-schemas"]
+app-native = ["app-schemas"]
+app-db = ["app-domain-core", "app-schemas"]
+app-schemas = []
+"""
+        (ws / "Cargo.toml").write_text(root_toml)
+        self.invoke(
+            "-I",
+            self.repo / "install.py",
+            "--project",
+            ws,
+            "--skill",
+            "rust-project-engineering",
+        )
+        checker = (
+            ws
+            / ".agents/skills/rust-project-engineering/scripts/check_workspace_dag.py"
+        )
+
+        def write_crate(name, deps, src="pub fn ok() -> i32 { 1 }\n"):
+            cdir = ws / "crates" / name
+            (cdir / "src").mkdir(parents=True, exist_ok=True)
+            dep_lines = "".join(f'{k} = "0.1"\n' for k in deps)
+            (cdir / "Cargo.toml").write_text(
+                f'[package]\nname = "{name}"\nversion = "0.1.0"\n\n[dependencies]\n{dep_lines}'
+            )
+            (cdir / "src/lib.rs").write_text(src)
+
+        write_crate("app-schemas", [])
+        write_crate(
+            "app-domain-core",
+            ["app-schemas"],
+            "pub fn calc(v: i32) -> i32 { v }\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() { let _ = Some(1).unwrap(); }\n}\n",
+        )
+        write_crate(
+            "app-native",
+            ["app-schemas"],
+            "// SAFETY: synthetic fixture\npub fn raw() { unsafe { let _ = 1; } }\n",
+        )
+        write_crate("app-db", ["app-domain-core", "app-schemas", "rusqlite"])
+        write_crate("app-workflow", ["app-domain-core", "app-schemas"])
+        write_crate("app-api", ["app-schemas", "app-workflow", "axum"])
+        write_crate("app-cli", ["app-api", "app-db", "app-native", "app-workflow"])
+
+        def run_gate(expect_ok=True):
+            proc = subprocess.run(
+                [sys.executable, "-I", "-B", str(checker), "--root", str(ws)],
+                text=True,
+                capture_output=True,
+                env=self.env,
+            )
+            self.assertEqual(proc.returncode == 0, expect_ok, proc.stdout + proc.stderr)
+            return json.loads(proc.stdout)
+
+        self.assertTrue(run_gate(True)["ok"])
+        # 1. Forbidden local crate edge (workflow -> db)
+        write_crate("app-workflow", ["app-domain-core", "app-schemas", "app-db"])
+        self.assertTrue(
+            any("forbidden crate dependency" in e for e in run_gate(False)["errors"])
+        )
+        write_crate("app-workflow", ["app-domain-core", "app-schemas"])
+        # 2. Crate cycle (domain -> workflow -> domain)
+        write_crate("app-domain-core", ["app-schemas", "app-workflow"])
+        self.assertTrue(
+            any("crate dependency cycle" in e for e in run_gate(False)["errors"])
+        )
+        # 3. Domain pulling tokio
+        write_crate("app-domain-core", ["app-schemas", "tokio"])
+        self.assertTrue(
+            any("transitively depends on tokio" in e for e in run_gate(False)["errors"])
+        )
+        write_crate("app-domain-core", ["app-schemas"])
+        # 4. Single-owner driver violation (app-api -> rusqlite)
+        write_crate("app-api", ["app-schemas", "app-workflow", "axum", "rusqlite"])
+        self.assertTrue(
+            any("restricted to ['app-db']" in e for e in run_gate(False)["errors"])
+        )
+        write_crate("app-api", ["app-schemas", "app-workflow", "axum"])
+        # 5. Unsafe and prod unwrap outside allowed crates
+        write_crate("app-workflow", ["app-domain-core", "app-schemas"], "pub fn f() { unsafe {} }\n")
+        self.assertTrue(
+            any("unsafe code outside allowed crates" in e for e in run_gate(False)["errors"])
+        )
+        write_crate("app-workflow", ["app-domain-core", "app-schemas"], "pub fn f() { Some(1).unwrap(); }\n")
+        self.assertTrue(
+            any("unwrap/expect/panic in production" in e for e in run_gate(False)["errors"])
+        )
+        write_crate("app-workflow", ["app-domain-core", "app-schemas"])
+        self.assertTrue(run_gate(True)["ok"])

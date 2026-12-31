@@ -1,12 +1,37 @@
-# Python 工程协作规则与使用手册
+# 工程协作规则与使用手册
 
 [中文首页](../README.md) · [English](../README.en.md) · [工作区源模板](../skills/python-project-scaffold/assets/workspace/plan/)
 
-先在规则仓库根目录执行 `python3 -I -B install.py --dry-run`，核对后执行 `python3 -I -B install.py`。以下项目操作从目标项目根目录执行。文中的路径、任务名和能力名均按实际项目替换。
+先在规则仓库根目录执行 `python3 -I -B install.py --dry-run`，核对后执行 `python3 -I -B install.py`。以下项目操作从目标项目根目录执行。文中的路径、项目名（`orders`、`notes-service`、`workspace-cli`、`web-app`）与任务名（`batch-export`）均为通用合成示例，使用时替换为实际项目内容。
 
-**直接复制会话指令**　[新建项目](#新建-python-项目) · [对齐存量项目](#存量项目单次会话对齐) · [日常开发](#日常新增命令或业务能力) · [只接入 Plan](#仅增加本地工程协作) · [同步最新规则](#同步最新规则到已有项目) · [换会话](#换会话时如何恢复背景)
+**直接复制会话指令**　[一句式速查](#一句式触发指令速查) · [新建项目](#新建-python-项目) · [对齐存量项目](#存量项目单次会话对齐) · [日常开发](#日常新增命令或业务能力) · [Go / Rust / 前端](#多语言与前端项目使用示例) · [只接入 Plan](#仅增加本地工程协作) · [同步最新规则](#同步最新规则到已有项目) · [换会话](#换会话时如何恢复背景)
 
 在目标项目根目录新开 Codex 会话。将 `text` 代码块发给 Codex，替换其中的业务目标和授权范围。`bash` 代码块用于终端手动操作。Agent 已完成的步骤无需再手动执行。
+
+## 一句式触发指令速查
+
+详细工程规则已沉淀在对应 `SKILL.md`、`references/` 与项目根 `AGENTS.md` 中，**日常触发无需粘贴长篇规范**。按四要素公式组织成 **≤100 字的一句话**即可：
+
+> **`[$Skill（仅初始化/对齐/专项需要）]` + `动作/模式` + `具体业务对象` + `一句关键边界`**
+
+涉及高风险写操作（`apply` 架构迁移、数据库迁移、正式发布）时，采用**两段式短指令确认**：先发一句只读 `audit` / `plan` 核对范围与回退，确认后再发一句授权实施，无需在单条指令中堆砌规则。
+
+| 场景 | 一句式触发指令（≤100 字，替换加粗对象） |
+|---|---|
+| 新建 Python 项目 | 用 `$python-project-scaffold` 建 **orders**（Python 3.12、CLI+SQLite），首条链为**订单登记查询**，先预演。 |
+| 存量 Python 只读审计 | 用 `$python-project-alignment` audit 当前仓库，只读盘点**订单登记链**的入口、依赖、写入与风险，不改文件。 |
+| 存量 Python 迁移规划 | 用 `$python-project-alignment` plan 仅规划**订单登记链**迁移，写清现有契约、验收与回退，不改业务代码。 |
+| 存量 Python 授权实施 | 用 `$python-project-alignment` apply 按已确认计划迁移**订单登记链**，保留公开入口与退出码，验证回读回滚。 |
+| 存量 Python 单次对齐 | 用 `$python-project-alignment` 审计、规划并迁移**订单登记**单条业务链，保留公开契约，遇冲突即停止汇报。 |
+| 日常新增业务功能 | 新增**批量导出失败重试**，复用现有 workflow，仅写本域表、成功项不重写，按 AGENTS.md 定向验收。 |
+| 日常局部修复 | 修复**订单查询的参数校验错误文案**，保持现有命令、退出码与行为不变，按 AGENTS.md 定向验证。 |
+| 纯分析 / 方案评审 | 分析**批量导出失败后的状态转换与回滚风险**，只给建议与证据，不要修改任何文件或新建计划。 |
+| 仅接入 Plan 工作区 | 用 `$python-project-scaffold` 仅补当前仓 Plan 工作区，先预览冲突，保留业务代码、配置与原计划。 |
+| 同步最新规则 | 用 `$python-project-scaffold` 预览升级受管工作区并增量同步 AGENTS.md 通用规则，保留业务与历史。 |
+| 新开会话显式续接 | 读 `plan/README.md` 续接“**批量导出**”任务，核对源码差异与证据适用性，从检查点未完成项继续。 |
+| Go 后端开发 / 审计 | 用 `$go-project-engineering` 审查 **notes-service** 分层与 DAG，实现**笔记归档接口**并跑通 go test 门禁。 |
+| Rust Workspace 审查 | 用 `$rust-project-engineering` 审查 **workspace-cli** 的 crate DAG 与 unsafe 边界，跑通检查脚本与 cargo test。 |
+| 前端项目开发 / 审计 | 用 `$frontend-engineering` 检查 **web-app** 单向分层与零环，补齐**导出列表状态流**并按 L1/L2 验证。 |
 
 ## 谁负责维护
 
@@ -56,7 +81,8 @@
 |---|---|---|
 | 入口、边界和保护措施 | 根 AGENTS.md | 规则改变 |
 | 稳定业务事实 | 按需建立 docs/architecture.md、workflow.md、api.md、deployment.md、sdk.md | 对应实现改变时更新相关章节 |
-| 模块责任与决策 | `plan/areas/` | 同一能力反复迭代时建立 |
+| 长期架构取舍（ADR） | 纳入 Git 的 `docs/adr/NNNN-<topic>.md` | 发生不可逆架构、协议或存储选型决定时新增或标记替代 |
+| 模块协作台账 | 本地 `plan/areas/` | 同一能力反复迭代时记录本地协作线索 |
 | 当前状态 | 任务页顶部的“当前续接检查点” | 范围、关键决定、阶段、证据、阻塞变化，暂停或交付前 |
 | 结果与交付 | `plan/archive/README.md` 与原任务页 | 结项时核对引用与验收范围 |
 | 最新验证结果 | 产品按项目约定存放，协作结果在 `plan/verification/` | 同一场景只保留当前结果，正式交付独立留存 |
@@ -98,9 +124,7 @@
 - **没有历史**　从仓库 README、AGENTS.md、正式文档和当前源码开始。不要借用另一项目或 worktree 的任务。
 
 ```text
-读取本工作区 plan/README.md，续接与“批量导出”匹配的任务。
-只读对应检查点、相关能力页与必要收据。候选不唯一时先列出供选择。
-核对实际源码、工作区差异和证据适用性，从未完成项继续。
+读 plan/README.md 续接“批量导出”任务，候选不唯一先列出；核对源码差异与证据适用性，从未完成项继续。
 ```
 
 在项目根运行这些只读命令。任务名使用已登记的文件名，去掉 .md。无工具时直接读索引和对应任务。
@@ -135,8 +159,9 @@ list 对等待项标注“待外部条件”。明确指定任务优先。无指
 | 项目选装 | [ui-polish-system](../project-skills/ui-polish-system/SKILL.md) | 有复杂交互、页面视觉或设计系统需求 |
 | 项目选装 | [go-project-engineering](../project-skills/go-project-engineering/SKILL.md) | 有 Go 后端分层、单文件入口、接口解耦、原生 CGO 隔离或 DAG 门禁需求 |
 | 项目选装 | [frontend-engineering](../project-skills/frontend-engineering/SKILL.md) | 有 React/TS/Vite 前端单向分层、零循环门禁、契约联动或 Playwright 分级测试需求 |
+| 项目选装 | [rust-project-engineering](../project-skills/rust-project-engineering/SKILL.md) | 有 Rust Cargo Workspace 多 Crate 分层、DDD 边界、unsafe 隔离或 Clippy/DAG 门禁需求 |
 
-小改动按根规则同步文档。未涉及推理、打包、发布、Go 或 UI 时无需启动相应专项。alignment 要求同级 scaffold 0.8.0。选择数据库时按需读取同级 python-db-engineering/assets。其他 Skill 独立使用。
+小改动按根规则同步文档。未涉及推理、打包、发布、Go、Rust 或 UI 时无需启动相应专项。alignment 要求同级 scaffold 0.7.0。选择数据库时按需读取同级 python-db-engineering/assets。其他 Skill 独立使用。
 
 ### 为项目安装或更新专项
 
@@ -152,13 +177,71 @@ python3 -I -B install.py --project /path/to/project --skill ai-model-inference -
 
 若项目本地配置 Codex 执行规则，仅拦截高风险前缀（依赖管理、数据库写客户端、服务启停、发布脚本），**禁止跨项目直接复制其他仓库的绝对路径、数据库 DSN 或专属子代理**，并确保 `decision = "allow"` 不与“必须确认”的说明自相矛盾（例如禁止对 `python -c` 配 `allow`）。`audit.py` 会以只读方式报告 `.agents/` 遮蔽与 `.codex/` 串味线索。
 
+```python
+# .codex/rules/project.rules（通用最小示例，按项目实际命令调整）
+prefix_rule(
+    pattern=["uv", ["add", "remove", "lock", "sync"]],
+    decision="prompt",
+    justification="修改依赖或虚拟环境前需人工确认",
+)
+prefix_rule(
+    pattern=[["sqlite3", "psql"], []],
+    decision="prompt",
+    justification="直接访问数据库客户端前需确认只读或写入范围",
+)
+prefix_rule(
+    pattern=["systemctl", ["start", "stop", "restart", "reload"]],
+    decision="prompt",
+    justification="变更本地或托管服务状态前需人工确认",
+)
+```
+
+- **明确反例 1**：禁止写 `prefix_rule(pattern=["python3", "-c"], decision="allow", ...)`，否则可绕过其他写操作确认。
+- **明确反例 2**：禁止在规则注释或路径中粘贴其他仓库的绝对路径、连接串或私人脚本路径。
+
 ### 代码与模块边界
 
 - CLI 独立入口采用 `cli/cli.py` 中的 `main(argv)` 和模块执行保护。根布局用 `python -m cli.cli`，安装布局带完整包名。默认只保留空的包标记和这一个实现文件，按职责组织函数。仅独立生命周期或真实协议复用才拆辅助文件，不创建重复入口。
 - 需要具体依赖时只用一个 `bootstrap.py`，位于源码根或 `src/<包名>/` 内。CLI 与 HTTP 复用同一装配，不建 bootstrap 目录。无装配需求可省略。存量项目先查公开调用和部署契约，授权后再调整。
 - HTTP 路由集中登记。单数目录 handler、request、response、middleware 按需分工，协议模型不反向依赖处理器。workflow 编排用例，领域模块拥有规则，bootstrap 负责资源与装配，db 和 store 分管数据库及文件写入。
 - 编码、类型、异常、时间、资源与事务按[代码风格](../skills/python-project-scaffold/references/coding-style.md)核对。存量文件记录基准差异，避免无关重排。
-- 采用目标项目的真实门禁。模板项目按实际包配置 `tool.engineering.modules`、`public` 和 `allowed`。静态检查不能证明动态导入、运行时依赖或跨进程契约。
+- 采用目标项目的真实门禁。模板项目按实际包配置 `tool.engineering.modules`、`public` 和 `allowed`。跨语言项目推荐在根 `Makefile` 或 `justfile` 暴露统一顶层命令契约（`fmt`、`lint`、`test`、`arch`、`verify`），让不同技术栈保持一致的本地与 CI 验证入口。可观测性与安全供应链要求见[可观测性基线](../skills/python-project-scaffold/references/observability.md)与[安全基线](../skills/python-project-scaffold/references/security-baseline.md)。静态检查不能证明动态导入、运行时依赖或跨进程契约。
+
+**跨语言统一顶层命令契约示例（`Makefile`）**
+
+```makefile
+.PHONY: fmt lint test arch verify
+
+fmt:
+	ruff format --check .
+
+lint:
+	ruff check .
+
+test:
+	python3 -B -m unittest discover -s tests -v
+
+arch:
+	python3 -I -B plan/tools/inspect_project.py --target . --check
+
+verify: fmt lint test arch
+```
+
+*(Go 仓将命令替换为 `gofmt`/`golangci-lint`/`go test ./...`，Rust 仓替换为 `cargo fmt --check`/`cargo clippy`/`cargo test`/`check_workspace_dag.py`，顶层目标名保持一致。)*
+
+**仓内长期决策记录示例（`docs/adr/0001-database-choice.md`）**
+
+不可逆架构、协议或存储选型写入纳入 Git 的 `docs/adr/NNNN-<topic>.md`（区别于记录临时协作线索的本地 `plan/areas/`）：
+
+```markdown
+# ADR-0001：单机持久化选用 SQLite WAL 模式
+
+- 状态：Accepted（2026-01-15）
+- 背景：`orders` 服务为单节点部署，读写以短事务为主，需零外部运维依赖与强一致回滚。
+- 决定：采用 SQLite + WAL 模式，统一由 `db/` 持有连接与事务边界，禁止业务层直连 SQL。
+- 后果：单机部署极简且测试可隔离回放；若未来演进为多节点并发写入，需另立 ADR 迁至 PostgreSQL。
+- 备选方案：PostgreSQL（当前阶段运维成本高于收益，暂不引入）。
+```
 
 ### 日常代码设计
 
@@ -176,28 +259,135 @@ python3 -I -B install.py --project /path/to/project --skill ai-model-inference -
 4. 盘点时核对实际代码树与 modules、skipped、excluded，审查所有可能的写入及动态调用。静态检查无法证明 SQL 的实际目标、封装调用、所有动态绑定、未扫描代码与业务语义正确。使用真实入口验证事务、失败保留及新进程回读。风格报告按配置推断，可信项目用 ruff check --show-settings 文件路径核对生效配置。
 5. [合成订单夹具](../skills/python-project-scaffold/tests/fixtures/orders/)依次演示登记与查询、独立履约、取消及状态迁移。[专项测试](../skills/python-project-scaffold/tests/order_sample.py)在临时工程验证三轮数据、写后回滚和新进程回读。普通项目只生成可替换的标签示例。
 
-```text
-在现有订单项目新增履约能力。先查订单公开接口、数据所有权与原架构门禁。
-由 workflow 协调订单查询和发货，履约只写自己的记录。禁止直接改订单表。
-保留原 CLI、HTTP 和存量订单，登记职责、公开契约和依赖。
-验证未知订单、重复发货、成功回读及订单原件，定向检查领域依赖和风格。
-后续接入取消时，由订单决定合法状态，发货和状态保存共用事务。保留旧数据并注入写后故障验证回滚。
+**Python `0.7.0` 进阶 `[tool.engineering]` 配置示例（`pyproject.toml`）**
+
+```toml
+[tool.engineering]
+public = ["orders.public.*"]
+# 限制底层驱动仅允许由唯一所有权包导入，防止业务层绕过存储层
+single_owner_imports = { "sqlite3" = ["db"] }
+# 禁止不同推理后端或互斥子包交叉导入
+isolated_packages = [["model.onnx", "model.openvino"]]
+
+[tool.engineering.modules]
+cli = "cli"
+api = "api"
+sdk = "sdk_entry"
+bootstrap = "bootstrap"
+workflow = "workflow"
+orders = "domain:orders"
+fulfillment = "domain:fulfillment"
+pipeline = "ai_pipeline"
+model = "ai_model"
+db = "db"
+store = "store"
+logging = "logging"
 ```
+
+```bash
+python3 -I -B plan/tools/inspect_project.py --target . --check
+```
+
+```text
+在 orders 新增履约能力：由 workflow 协调订单与发货，履约只写本域表，保留旧入口并验回读与回滚。
+```
+
+- 后续接入取消等跨域流转时，再补充一句由订单领域决定合法状态、发货与状态更新共用事务，并注入写后故障验回滚。
 
 ### 日常新增命令或业务能力
 
 已有项目直接描述需求即可。局部修改按项目根规则处理，跨模块交付按[任务判级](#一次交付一页)维护原计划或建页。以下示例假定 HTTP 已提供查询用例。
 
 ```text
-给现有 CLI 增加按订单号查询的命令，复用 HTTP 已有的 workflow 查询用例。
-先读 AGENTS.md，核对当前命令、订单领域及数据访问契约。查询不能产生业务写入。
-在现有 CLI 入口内用函数处理参数、分发、输出和错误，沿用已有退出码约定。
-有依赖装配需求时复用现有装配位置。不要新增第二套入口或为子命令单建装配文件。
-验证帮助无副作用、查询成功、参数错误、订单不存在和两端结果一致。
-同步命令示例和受影响的文档，报告实际运行的检查及未覆盖项。
+给现有 CLI 增加按订单号查询命令，复用 HTTP 已有 workflow 用例、只读不写，验帮助、参数错与两端一致。
 ```
 
-如果新增需求改变业务状态，先明确谁能写入，以及失败后如何回读。出现独立生命周期时参考[第二条业务链](#ddd依赖方向与第二条需求)。
+- 已有入口规则与装配约定已在 `AGENTS.md` 中声明，无需在指令里重复；若新增需求改变业务状态，补写谁能写入以及失败后如何回读。出现独立生命周期时参考[第二条业务链](#ddd依赖方向与第二条需求)。
+
+### 多语言与前端项目使用示例
+
+除 Python 完整脚手架外，Go、Rust 与前端项目可通过“**选装对应项目级 Skill + `--profile general` 工作区 + 本栈静态门禁**”接入同一套 DDD、单向 DAG 与 Plan 协作规范。
+
+#### Go 后端（`notes-service`）
+
+1. 安装项目级 Skill 并接入协作工作区（纯 `go.mod` 仓默认自动选用 `general`，省略 Python 检查器）：
+
+```bash
+python3 -I -B /path/to/agent-rules/install.py --project /path/to/notes-service --skill go-project-engineering --dry-run
+python3 -I -B /path/to/agent-rules/install.py --project /path/to/notes-service --skill go-project-engineering
+python3 -I -B "$HOME/.agents/skills/python-project-scaffold/scripts/init_workspace.py" --target /path/to/notes-service --dry-run
+```
+
+2. 推荐目录骨架：`cmd/notes/main.go` 仅调用 `internal/cli`；装配集中在 `internal/bootstrap`；`internal/api/{router,handler,request,response,middleware}` 映射协议；`internal/workflow` 面向消费者侧接口编排 `internal/domain`；`internal/{db,storage,config,logging}` 隔离外部驱动。
+3. 复制 `.agents/skills/go-project-engineering/assets/dag_test.go` 到 `verification/tests/architecture/dag_test.go`，按实际包名调整映射表后执行门禁：
+
+```bash
+go test ./...
+golangci-lint run
+```
+
+#### Rust Workspace（`workspace-cli`）
+
+1. 安装 `rust-project-engineering` 并接入协作工作区（纯 `Cargo.toml` 仓默认自动选用 `general`）：
+
+```bash
+python3 -I -B /path/to/agent-rules/install.py --project /path/to/workspace-cli --skill rust-project-engineering --dry-run
+python3 -I -B /path/to/agent-rules/install.py --project /path/to/workspace-cli --skill rust-project-engineering
+python3 -I -B "$HOME/.agents/skills/python-project-scaffold/scripts/init_workspace.py" --target /path/to/workspace-cli --dry-run
+```
+
+2. 在根 `Cargo.toml` 声明 Cargo Workspace 分层与静态架构约束（配合 `.agents/skills/rust-project-engineering/assets/` 下的 `rustfmt.toml`、`deny.toml`、`workspace_lints.toml` 模板）：
+
+```toml
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.metadata.engineering]
+domain_crates = ["app-domain-core"]
+domain_forbidden_deps = ["axum", "tokio", "rusqlite"]
+unsafe_allowed_crates = ["app-native"]
+forbid_panics_in_prod = true
+
+[workspace.metadata.engineering.single_owner_deps]
+rusqlite = ["app-db"]
+
+[workspace.metadata.engineering.allowed]
+app-cli = ["app-api", "app-db", "app-native", "app-workflow"]
+app-api = ["app-schemas", "app-workflow"]
+app-workflow = ["app-domain-core", "app-schemas"]
+app-domain-core = ["app-schemas"]
+app-native = ["app-schemas"]
+app-db = ["app-domain-core", "app-schemas"]
+app-schemas = []
+```
+
+3. 运行离线静态 DAG 门禁与标准 Rust 检查（零外部 Python 依赖）：
+
+```bash
+python3 -I -B .agents/skills/rust-project-engineering/scripts/check_workspace_dag.py --root .
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check
+```
+
+#### 前端应用（`web-app`）
+
+1. 在含 `package.json` 的前端仓或全栈仓选装 `frontend-engineering`（必要时可同时选装 `ui-polish-system`）：
+
+```bash
+python3 -I -B /path/to/agent-rules/install.py --project /path/to/web-app --skill frontend-engineering --dry-run
+python3 -I -B /path/to/agent-rules/install.py --project /path/to/web-app --skill frontend-engineering
+```
+
+2. 用附带的零依赖静态脚本检查 `types → utils → services/stores → hooks → components → pages` 单向依赖与零循环，并结合后端 API 契约同步更新类型定义：
+
+```bash
+node .agents/skills/frontend-engineering/scripts/check_dependencies.mjs --root . --src src
+```
+
+3. 端到端回归按 `frontend-engineering` 的 Playwright 分级矩阵执行：日常改动跑 L1（核心页面无报错与主路径）和 L2（关键交互、错误态与空态），发版前再执行授权的 L3 完整回归。
 
 ## 4. 新建项目与存量迁移
 
@@ -205,24 +395,18 @@ python3 -I -B install.py --project /path/to/project --skill ai-model-inference -
 
 首次用 [scaffold](../skills/python-project-scaffold/SKILL.md) 建新项目，Agent 会在首次写入前询问 Codex 模型和推理强度（COT 级别）。可以直接回复“采用推荐值”“沿用我的用户配置”或“自定义为模型名和强度”。选择项目配置时，生成骨架后再写本地 `.codex/config.toml` 并回读。选择继承时不生成该文件。已在需求中明确选择就不重复问。仅接入 Plan、已有项目和只预演不触发。下方手动脚本不提问，也不会设置模型。
 
-在目标空仓启动 Codex，按自己的需求替换项目名、首条业务链和验收条件。
+在目标空仓启动 Codex，按自己的需求替换项目名、首条业务链和验收条件（脚手架规范与测试门禁由 Skill 自动生效，无需抄进指令）：
 
 ```text
-使用 $python-project-scaffold 在当前空仓初始化 orders，Python 3.12、uv、根布局。
-首次写入前确认 Codex 默认模型和推理强度。先预演工程骨架，再生成工程并预演、接入 plan 工作区。
-首条业务链为订单登记与查询，提供 CLI，用 $python-db-engineering 选择 SQLite。
-替换标签示例和对应测试。按 DDD 和单向 DAG 明确订单领域、workflow 用例和唯一写入方。
-具体依赖只在源码根 bootstrap.py 装配。cli/cli.py 提供 main(argv)，解析、分发、输出和退出码先用同文件函数。
-按真实模块登记依赖。验证帮助、登记、查询、重复保护、写后失败回滚和新进程回读。
-运行默认产品测试和 Ruff，已执行的架构门禁无需重复运行。
-同步 AGENTS.md、README、架构说明和任务检查点。交付运行命令、实际结果和未验范围。
+用 $python-project-scaffold 建 orders（Python 3.12、CLI+SQLite），首条链为订单登记查询，先确认配置并预演。
 ```
 
 **如何调整这条指令**
 
-- 纯 HTTP 项目把“提供 CLI”换成“只提供 FastAPI，由外部 ASGI 服务器托管”，删除 CLI 要求，改验请求、响应和异常映射。
-- 双入口项目改为“提供 CLI 和 FastAPI，同一操作共用一个 workflow 用例”，补验两端一致性和单次写入。
-- 需要安装布局时改为“src 布局”。例如包名为 `orders` 时，装配位置为 `src/orders/bootstrap.py`，安装后使用 `python -m orders.cli.cli`。
+- 纯 HTTP 项目把 `CLI+SQLite` 换成 `仅 FastAPI 外部托管`，验证改为请求、响应与错误映射。
+- 双入口项目改为 `CLI+FastAPI 共用 workflow`，补验两端一致性和单次写入。
+- 需要安装布局时追加 `src 布局`。例如包名为 `orders` 时，装配位置为 `src/orders/bootstrap.py`，安装后使用 `python -m orders.cli.cli`。
+- 如需指定数据库选型，直接写明 SQLite 或 PostgreSQL，Agent 会自动联动 `$python-db-engineering`。
 
 **生成结果核对**　根布局 CLI 的默认实现为 `cli/cli.py`，另有空的 `cli/__init__.py`。不并设 `command.py`、`__main__.py` 等入口。需要装配时才创建单个 `bootstrap.py`，无装配需求时省略。生成脚本提供可运行的标签示例，真实业务由 Agent 或开发者按需求实现。
 
@@ -262,20 +446,13 @@ uv run ruff check .
 
 ### 存量项目单次会话对齐
 
-已明确本次允许改动的业务链时，可一次发送以下指令。若只想评估影响，单独使用下方的 audit 指令。
+已明确本次允许改动的单条业务链时，可直接用一句式指令启动；若想先评估风险，建议用下一节的三段式 `audit → plan → apply`。
 
 ```text
-使用 $python-project-alignment，复用同版 $python-project-scaffold 规范。
-本次授权审计、规划并对齐订单登记这一条业务链，包含相关内部实现、测试和文档。
-先读 AGENTS.md 和相关计划，核对未提交改动。audit 只读盘点 CLI、HTTP、导入方、启动脚本、
-SDK、数据写入归属、依赖方向及风格，区分硬错误、建议、项目特例和运行时未知项。
-plan 复用同目标任务，记录契约基线、改动边界、验收、停止条件和回退来源。
-apply 先用隔离样例记录现有行为。装配目标为单个 bootstrap.py，CLI 核心目标为 cli/cli.py。
-若改名涉及已有公开命令、导入、冻结入口或部署契约，保留原路径并列出差异，不增加兼容入口。
-在允许范围内复用同一 workflow，保持数据写入、事务、参数、输出、退出码和 HTTP 行为。
-对比成功、重复登记、失败回滚及新进程回读，运行已有架构门禁，检查改动文件的风格。
-出现冲突或契约变化时停止受影响步骤，保护并行修改。交付已迁移项、保留项、证据和待确认项。
+用 $python-project-alignment 审计、规划并迁移订单登记单条业务链，保留公开契约，遇冲突即停止汇报。
 ```
+
+- **默认执行边界（由 Skill 自动守护）**：`audit` 仅只读盘点入口、依赖、数据写入与风格差异；`plan` 登记契约基线、验收与回退方案；`apply` 目标装配为单文件 `bootstrap.py`、核心 CLI 为 `cli/cli.py`，若改名影响公开命令、导入或部署契约则保留原路径并列出差异。
 
 ### 已有项目分三次执行
 
@@ -284,7 +461,7 @@ $python-project-alignment audit 当前仓库，只读盘点订单登记链。列
 ```
 
 ```text
-$python-project-alignment plan 仅规划订单登记链。按交付目标复用原页或创建 plan/active/order-registration.md，只登记一次。写清现有行为、验证、停止条件和回退。
+$python-project-alignment plan 仅规划订单登记链，复用或建 plan/active/order-registration.md，写清现有契约、验收与回退。
 ```
 
 ```text
@@ -310,7 +487,7 @@ python3 -I -B "$KIT/scripts/init_workspace.py" --target "$PWD"
 python3 -I -B plan/tools/check.py
 ```
 
-首次安装需有 README.md、AGENTS.md、pyproject.toml、go.mod、package.json 或 Makefile。Go/前端/多语言项目可加 `--profile general` 仅安装 `plan` 与 `session`（纯 `go.mod` 仓默认自动选用 `general`）。检查版本、来源、add、keep、update、move、conflict、protected 和 missing。仅接入工作区时只写 plan。保留原根文件、产品测试与 Git 策略，另查 plan 是否已本地排除。无清单且存在不一致的同名文件时先备份比对。已有项目显式运行 pytest tests，单独选择 plan/tests。新模板已设置 pytest 的 testpaths。
+首次安装需有 README.md、AGENTS.md、pyproject.toml、go.mod、Cargo.toml、package.json 或 Makefile。Go/Rust/前端/多语言项目可加 `--profile general` 仅安装 `plan` 与 `session`（纯 `go.mod`/`Cargo.toml` 仓默认自动选用 `general`）。检查版本、来源、add、keep、update、move、conflict、protected 和 missing。仅接入工作区时只写 plan。保留原根文件、产品测试与 Git 策略，另查 plan 是否已本地排除。无清单且存在不一致的同名文件时先备份比对。已有项目显式运行 pytest tests，单独选择 plan/tests。新模板已设置 pytest 的 testpaths。
 
 普通模板带 dependency-check，从根执行 `python3 -I -B plan/tools/inspect_project.py --target .` 盘点（若系统 `python3` 低于项目 `requires-python`，改用项目 `.venv/bin/python`），核对实际源码范围、角色、公开面和依赖后再加 --check。空扫描、未配规则均不能作为门禁通过。
 
@@ -319,14 +496,10 @@ python3 -I -B plan/tools/check.py
 先在规则仓根目录按[安装说明](../README.md#一条命令安装或更新)预览并更新用户级 Skill。再在每个目标项目根目录分别启动新会话。若项目没有 `plan/tools/workspace.py`，先核实是否已接入，首次接入见[仅增加本地工程协作](#仅增加本地工程协作)。
 
 ```text
-使用 $python-project-scaffold 检查当前项目的工作区，并用同版 $python-project-alignment 比对根 AGENTS.md。
-本次仅授权升级受管工作区和增量合并根 AGENTS.md 的通用规则，保留项目专属约束与历史。
-先核对工作区版本、来源、用户修改和回退材料，运行 status、check、upgrade --dry-run。
-若全部为 keep，跳过升级写入。若确需升级，先在独立副本验证迁移及回退，冲突或来源不明时停止。
-把单文件装配、精简 CLI 和已有公开契约保护写入根规则，列明实际入口及保留原因。
-保留产品源码、测试、配置、命令、历史计划和收据。不得重跑空仓生成器或改动已有入口。
-核对最终工作区和根规则差异，报告版本、实际写入、保留项、回退位置及未完成事项。
+用 $python-project-scaffold 预览升级受管工作区并增量同步 AGENTS.md 通用规则，保留业务源码、入口与历史。
 ```
+
+- **执行边界**：先运行 `status`、`check` 与 `upgrade --dry-run`，若全部为 `keep` 则跳过工作区写入；需升级时先在独立副本验证迁移与回退，不重跑空仓生成器，也不改写产品源码与历史收据。
 
 例如，同版 Skill 更新了入口模板，项目工作区仍可能全部显示 `keep`。这只说明受管文件与清单无需升级。根 `AGENTS.md` 需要单独比对，已有源码和产品架构测试的迁移按[存量对齐](#存量项目单次会话对齐)处理。
 
@@ -405,12 +578,12 @@ python3 -B skills/python-project-scaffold/tests/order_sample.py
 python3 -I -B -m unittest discover -s tests -v
 ```
 
-## 0.6.0 使用与迁移
+## 0.7.0 使用与迁移
 
-版本判断以导出的受管集合、字节和能力契约为准。只改手册、references 或新项目的可编辑说明且受管内容不变，无需升级现有工作区。用户安装按内容指纹判断更新。受管模板、工具、测试或分发到本地的检查器变化，先固定旧清单，配对更新两项 Python Skill 的 assets/VERSION，验证旧版升级和回退。项目实际采用的版本只读 plan/workspace.json。
+版本判断以导出的受管集合、字节和能力契约为准。只改手册、references 或新项目的可编辑说明且受管内容不变，无需升级现有工作区（当前工作区协议版本保持 `0.7.0`）。用户安装按内容指纹判断更新。受管模板、工具、测试或分发到本地的检查器变化，先固定旧清单，配对更新两项 Python Skill 的 assets/VERSION，验证旧版升级和回退。项目实际采用的版本只读 `plan/workspace.json`。
 
-1. 从同版 scaffold 和 alignment 开始。先按[资源生命周期](../skills/python-project-scaffold/references/resource-lifecycle.md)、[公开契约与历史](../skills/python-project-scaffold/references/contracts-and-migrations.md)、[定向验证](../skills/python-project-scaffold/references/verification.md)标出本次真正改变的边界。更换设备、运行库或数据库需独立确认。降级环境只能证明自身。
-2. 只读盘点先查实际包、模块职责、领域、入口闭包和跳过目录。按[依赖配置](../skills/python-project-scaffold/references/module-boundaries.md)设置可选 entry_forbidden。未配置与硬错误均不能报通过。现有严格检查和产品快照保留。
-3. 相同目标和验收条件沿用一页。首次整体迁移可叫 project-alignment。独立的设备、历史回放或交付目标按授权和回退边界拆分。父页保留依赖和必要验收。唯一检查点链接真实阶段，等待项写解除条件。原页超过 500 行评估拆分，不自动截断。并行编辑先重读。无历史先核实代码，歧义先列候选，明确续接再读原页。
-4. 仅已登记的 0.7.0 可直接升级至当前 0.8.0，较早版本依[可信旧版路径](../skills/python-project-scaffold/references/workspace.md)。按项目备份清单和全部受管原件，在独立副本确认 status、upgrade --dry-run、upgrade、check 和第二次预演，比较项目根与 plan 的 Ruff 设置和结果。保持原能力集，无需增加嵌套格式配置。缺件先用匹配旧源补缺。冲突不覆盖，日志未清先用相同来源恢复，回退前比对写后摘要。安装不升级项目。
-5. 规则仓维护者从根运行 `python3 -I -B -m unittest discover -s tests -v`。按影响从 scaffold 目录选择 `python -B tests/check.py workspace`、`python -B tests/boundaries.py`、`python -B tests/upgrade.py /已核验带依赖门禁的旧版空白根`。每个来源单列，两种能力都须测试。不要从真实工程复制任务、收据或数据作为分发夹具。
+1. **通用基线与同版对齐**：从同版 `0.7.0` scaffold 与 alignment 开始。按[资源生命周期](../skills/python-project-scaffold/references/resource-lifecycle.md)（含并发背压）、[公开契约与历史](../skills/python-project-scaffold/references/contracts-and-migrations.md)（含契约优先与统一 HTTP 错误）、[定向验证](../skills/python-project-scaffold/references/verification.md)（含属性与黄金快照测试）、[可观测性](../skills/python-project-scaffold/references/observability.md)及[安全基线](../skills/python-project-scaffold/references/security-baseline.md)标出本次真正改变的边界。长期架构取舍记入仓内 `docs/adr/`，临时协作留在本地 `plan/areas/`。
+2. **Python 架构检查与工作区卫生**：`inspect_project.py` 在 `0.7.0` 新增 `logging`、`ai_pipeline`、`ai_model`、`sdk_entry` 角色、`public` 通配前缀、`single_owner_imports` 与 `isolated_packages`，并排除标准库误报；`audit.py` 新增 `.agents/` 遮蔽与 `.codex/` 串味只读卫生检查。只读盘点确认实际包、跳过目录和入口闭包后再启用 `--check`。
+3. **多语言与前端能力**：`init_workspace.py` 支持 `--profile {auto,general,python}`，纯 `go.mod` / `Cargo.toml` 仓默认自动选用 `general`（仅安装 `plan` 与 `session`）；按需通过 `install.py --project ... --skill ...` 选装 `go-project-engineering`、`rust-project-engineering`、`frontend-engineering`、`ai-model-inference` 或 `ui-polish-system`。
+4. **任务拆分与会话续接**：相同目标和验收条件沿用一页。独立验收或回退边界再拆父子页，唯一检查点链接真实阶段，等待项写解除条件；原页超过 500 行评估拆分，不自动截断。并行编辑先重读，无历史先核实代码，歧义先列候选。
+5. **升级窗口与维护验收**：当前仅已登记的 `0.6.0` 可直接升级至 `0.7.0`，较早版本依[可信旧版路径](../skills/python-project-scaffold/references/workspace.md)。升级前按项目备份清单和全部受管原件，在独立副本确认 `status`、`upgrade --dry-run`、`upgrade`、`check` 和第二次预演，保持原能力集并确认 Ruff 88 列配置一致。规则仓维护者从根运行 `python3 -I -B -m unittest discover -s tests -v`，按影响从 scaffold 目录选择 `python -B tests/check.py workspace`、`python -B tests/boundaries.py`、`python -B tests/upgrade.py /已核验带依赖门禁的旧版空白根`。不要从真实工程复制任务、收据或数据作为分发夹具。

@@ -26,6 +26,7 @@ PROJECT_SKILLS = (
     "ui-polish-system",
     "go-project-engineering",
     "frontend-engineering",
+    "rust-project-engineering",
 )
 CATALOG = {"skills": SKILLS, "project-skills": PROJECT_SKILLS}
 CACHE = {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
@@ -122,6 +123,7 @@ def approved(root):
                     ".go",
                     ".mod",
                     ".mjs",
+                    ".rs",
                 }
                 or path.name in {"VERSION", "editorconfig"}
             ),
@@ -488,6 +490,7 @@ def main(argv: list[str] | None = None) -> int:
                     "pyproject.toml",
                     "package.json",
                     "go.mod",
+                    "Cargo.toml",
                     "Makefile",
                 )
             ),
