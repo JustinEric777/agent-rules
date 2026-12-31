@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rust Project Engineering"
+  short_description: "Initialize, audit, and build Rust Cargo Workspaces with DDD, crate DAG gates, and unsafe isolation"
+  default_prompt: "Use $rust-project-engineering in init, audit, or develop mode to scaffold, audit, or refine this Rust Cargo Workspace with crate layering, database ownership, Clippy/rustfmt/deny baselines, and check_workspace_dag.py."

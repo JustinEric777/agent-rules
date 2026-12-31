@@ -155,19 +155,20 @@ def layout_notes(modules):
 
 
 USER_SKILLS = {
+    "engineering-workspace",
     "python-project-scaffold",
     "python-project-alignment",
     "python-db-engineering",
     "karpathy-guidelines",
     "project-doc-creator",
     "pyinstaller-packaging",
+    "go-project-engineering",
+    "rust-project-engineering",
 }
 PROJECT_SKILLS = {
     "ai-model-inference",
     "ui-polish-system",
-    "go-project-engineering",
     "frontend-engineering",
-    "rust-project-engineering",
 }
 RETIRED_SKILLS = {"postgresql-db-creator"}
 EXT_PATH_RE = re.compile(

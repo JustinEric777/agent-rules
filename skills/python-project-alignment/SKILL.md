@@ -23,7 +23,7 @@ plan 记录管理、远程客户端、本机业务、HTTP 和前台进程各自�
 
 ## 分流和验证
 
-按同版 scaffold 的 references/contracts-and-migrations.md、resource-lifecycle.md 和 verification.md 逐项对照。先辨别 CLI 是管理命令、进程 SDK 还是远程客户端，核对帮助、轻量查询与完整服务的依赖闭包。对持久化任务先查版本和历史引用。明确资源接纳点及提交后异常如何回读。
+按同版 `engineering-workspace` 的 `references/contracts-and-migrations.md`、`resource-lifecycle.md`、`verification.md`、`observability.md` 与 `security-baseline.md` 逐项对照。先辨别 CLI 是管理命令、进程 SDK 还是远程客户端，核对帮助、轻量查询与完整服务的依赖闭包。对持久化任务先查版本和历史引用。明确资源接纳点及提交后异常如何回读。
 
 保留 errors、configured、退出状态和实际跳过范围。categories.error 是硬错误，unconfigured 需补齐真实映射，两者均不能放行。suggestion 需评审，runtime_unknown 需隔离补证。existing_debt 与 project_exception 初始为空，只在项目任务页记录有依据的存量债务和特例，附职责模块、有效范围、证据、复核条件和到期动作。禁止用特例抹除硬错误。
 

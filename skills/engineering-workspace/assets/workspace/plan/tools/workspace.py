@@ -1,4 +1,4 @@
-"""Local read-only health checks and explicit delegation to a trusted scaffold."""
+"""Local read-only health checks and explicit delegation to a trusted kit."""
 
 import argparse
 import hashlib
@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SKILL = "python-project-scaffold"
+SKILL = "engineering-workspace"
+LEGACY_SKILL = "python-project-scaffold"
 META = "plan/workspace.json"
 PENDING = "plan/.workspace-migration.json"
 CAPS = ["plan", "session"]
@@ -48,13 +49,19 @@ def valid_digest(value):
     return isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value)
 
 
+def expected_source(version):
+    parts = tuple(map(int, version.split(".")))
+    return {"skill": LEGACY_SKILL if parts < (0, 8, 0) else SKILL}
+
+
 def validate(data):
     caps = data.get("capabilities")
     files = data.get("files")
+    ver = str(data.get("workspace_version"))
     if (
         data.get("schema_version") != 1
-        or data.get("source") != {"skill": SKILL}
-        or not re.fullmatch(r"\d+\.\d+\.\d+", str(data.get("workspace_version")))
+        or not re.fullmatch(r"\d+\.\d+\.\d+", ver)
+        or data.get("source") != expected_source(ver)
         or caps not in [CAPS, CAPS + [OPTION]]
         or not isinstance(files, dict)
         or set(files) != STANDARD | ({INSPECT} if OPTION in caps else set())
@@ -135,7 +142,7 @@ def main():
             return int(bool(rc or drift))
         return 0
     if not version:
-        p.error("install a trusted python-project-scaffold or specify --kit")
+        p.error("install a trusted engineering-workspace or specify --kit")
     target = args.target.resolve() if args.target else None
     if target and (target.is_relative_to(ROOT) or ROOT.is_relative_to(target)):
         p.error("export outside the project")

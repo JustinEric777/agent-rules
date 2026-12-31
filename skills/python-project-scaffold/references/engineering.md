@@ -16,6 +16,6 @@
 
 纯 HTTP 可省略 cli，前台启动仅在 fastapi 组合添加 server。详见[执行入口](entrypoints.md)。
 
-按改动查阅[资源与失败](resource-lifecycle.md)、[公开契约与历史](contracts-and-migrations.md)、[验证与留存](verification.md)。只有独立验收、授权或回退边界才拆任务，能力页只保留长期决定。
+按改动查阅同级 `engineering-workspace` 的[资源与失败](../../engineering-workspace/references/resource-lifecycle.md)、[公开契约与历史](../../engineering-workspace/references/contracts-and-migrations.md)、[验证与留存](../../engineering-workspace/references/verification.md)、[可观测性](../../engineering-workspace/references/observability.md)与[安全基线](../../engineering-workspace/references/security-baseline.md)。只有独立验收、授权或回退边界才拆任务，能力页只保留长期决定。
 
-协作规则随新项目根 AGENTS.md 交付。验收普通需求时，核对最新要求、实际入口、候选与收据、唯一检查点和相关产品文档。抽查新旧决定是否冲突，失败能否阻止误关，独立授权是否分开。只同步变更的稳定契约，详细进度留在任务页。只读会话与无有效变化不产生任务写入。工作区版本与可信迁移见[本地工作区](workspace.md)。
+协作规则随新项目根 AGENTS.md 交付。验收普通需求时，核对最新要求、实际入口、候选与收据、唯一检查点和相关产品文档。抽查新旧决定是否冲突，失败能否阻止误关，独立授权是否分开。只同步变更的稳定契约，详细进度留在任务页。只读会话与无有效变化不产生任务写入。工作区版本与可信迁移见[本地工作区](../../engineering-workspace/references/workspace.md)。

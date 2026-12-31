@@ -63,7 +63,8 @@ class DistributionTests(unittest.TestCase):
             dest = self.repo / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, dest)
-        self.kit = self.repo / "skills" / install.SKILLS[0]
+        self.kit = self.repo / "skills" / install.WORKSPACE_SKILL
+        self.py_kit = self.repo / "skills/python-project-scaffold"
 
     def invoke(self, *args, fail=False, cwd=None, split=False):
         result = subprocess.run(
@@ -129,16 +130,16 @@ class DistributionTests(unittest.TestCase):
 
     def test_migration_integrity(self):
         folder = self.kit / "assets/migrations"
-        old = folder / "0.6.0.json"
+        old = folder / "0.7.0.json"
         content = old.read_bytes()
         old.unlink()
         self.denied("缺少分发文件")
-        old.write_bytes(content.replace(b'"0.6.0"', b'"0.6.99"'))
+        old.write_bytes(content.replace(b'"0.7.0"', b'"0.7.99"'))
         self.denied("迁移摘要不匹配")
-        old.write_bytes(content.replace(b"f91c6fce", b"11111111"))
+        old.write_bytes(content.replace(b'"plan/tools/check.py": "', b'"plan/tools/check.py": "0'))
         self.denied("迁移摘要不匹配")
         old.write_bytes(content)
-        extra = folder / "0.6.99.json"
+        extra = folder / "0.7.99.json"
         extra.write_bytes(content)
         self.denied("未登记文件")
         manifest = self.repo / "distribution.txt"
@@ -150,9 +151,9 @@ class DistributionTests(unittest.TestCase):
 
     def test_release_window(self):
         """Review these expectations against the release history before rotating."""
-        target = "0.7.0"
-        expected = {"0.6.0"}
-        for name in ("python-project-scaffold", "python-project-alignment"):
+        target = "0.8.0"
+        expected = {"0.7.0"}
+        for name in install.VERSIONED_SKILLS:
             version = self.repo / "skills" / name / "assets/VERSION"
             self.assertEqual(version.read_text().strip(), target, name)
 
@@ -183,14 +184,14 @@ print(json.dumps(loaded))
 import sys
 sys.path.insert(0, sys.argv[1])
 from init_workspace import supported, MIGRATIONS
-assert set(MIGRATIONS) == {"0.6.0"}
-pins = set(MIGRATIONS) | {"0.5.1","0.7.0","0.7.2","0.7.10","0.7.12","0.7.02"}
+assert set(MIGRATIONS) == {"0.7.0"}
+pins = set(MIGRATIONS) | {"0.6.0","0.8.0","0.8.2","0.8.10","0.8.12","0.8.02"}
 def allowed(v):
-    return supported(v, "0.7.10", (0,6), pins)
-assert all(allowed(v) for v in ("0.6.0","0.7.0","0.7.2"))
-assert not any(allowed(v) for v in ("0.5.1","0.6.99","0.7.10","0.7.12","0.7.02"))
-assert supported("0.7.2","1.0.0",(0,7),pins)
-assert not supported("0.6.0","1.0.0",(0,7),pins)
+    return supported(v, "0.8.10", (0,7), pins)
+assert all(allowed(v) for v in ("0.7.0","0.8.0","0.8.2"))
+assert not any(allowed(v) for v in ("0.6.0","0.7.99","0.8.10","0.8.12","0.8.02"))
+assert supported("0.8.2","1.0.0",(0,8),pins)
+assert not supported("0.7.0","1.0.0",(0,8),pins)
 """
         self.invoke("-I", "-c", sample, self.kit / "scripts")
 
@@ -236,7 +237,10 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
         page.write_bytes(original)
         for name, marker in (
             ("scripts/common.py", "api_key" + ' = "SYNTHETIC_CANARY"'),
-            ("assets/project/labels.py.in", "environment" + ": production"),
+            (
+                self.py_kit / "assets/project/labels.py.in",
+                "environment" + ": production",
+            ),
             (
                 self.repo / "skills/python-project-alignment/agents/openai.yaml",
                 "password" + ": SYNTHETIC_CANARY",
@@ -270,11 +274,12 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
             {f: (self.repo / "skills" / f).read_bytes() for f in expected},
         )
         self.repo.rename(self.root / "detached-source")
-        scripts = installed / install.SKILLS[0] / "scripts"
+        py_scripts = installed / "python-project-scaffold/scripts"
+        ws_scripts = installed / install.WORKSPACE_SKILL / "scripts"
         project = self.root / "minimal"
         project.mkdir()
         self.invoke(
-            scripts / "init_project.py",
+            py_scripts / "init_project.py",
             "--target",
             project,
             "--name",
@@ -289,7 +294,7 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
         self.assertNotIn(r"\n", rules)
         self.assertNotIn("{entries}", rules)
         self.assertIn('`python -m cli.cli " demo "`', rules)
-        self.invoke("-I", scripts / "init_workspace.py", "--target", project)
+        self.invoke("-I", ws_scripts / "init_workspace.py", "--target", project)
         files = snapshot(project)
         self.assertEqual(
             product, {k: v for k, v in files.items() if not k.startswith("plan/")}
@@ -325,7 +330,7 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
         self.assertIn("demo", self.invoke("-m", "cli.cli", " demo ", cwd=project))
 
     def test_compatibility_and_preview(self):
-        alignment = self.repo / "skills" / install.SKILLS[1]
+        alignment = self.repo / "skills/python-project-alignment"
         required = alignment / "assets/VERSION"
         audit = alignment / "scripts/audit.py"
         current = required.read_text().strip()
@@ -339,8 +344,21 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
                 "matching", self.invoke("-I", audit, "--target", self.home, fail=True)
             )
         required.write_text(current)
+        # Legacy 0.7.0 user install (without engineering-workspace yet) detects upgrade.
+        legacy_scaffold = self.home / ".agents/skills/python-project-scaffold/assets"
+        legacy_scaffold.mkdir(parents=True)
+        (legacy_scaffold / "VERSION").write_text("0.7.0\n")
+        pre = subprocess.run(
+            [sys.executable, "-I", "-B", self.repo / "install.py", "--dry-run"],
+            capture_output=True,
+            text=True,
+            env=self.env,
+        )
+        self.assertEqual(json.loads(pre.stdout)["installed_version"], "0.7.0")
+        self.assertEqual(json.loads(pre.stdout)["version_change"], "upgrade")
+        shutil.rmtree(self.home / ".agents")
         self.invoke("-I", self.repo / "install.py")
-        kit = self.home / ".agents/skills" / install.SKILLS[0]
+        kit = self.home / ".agents/skills" / install.WORKSPACE_SKILL
         for version, expected in (("99.0.0", "downgrade"), ("?", "unknown")):
             (kit / "assets/VERSION").write_text(version)
             before = snapshot(self.home)
@@ -360,17 +378,23 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
         project.mkdir()
         (project / "package.json").write_text("{}")
         source = self.repo / "project-skills"
-        ai, ui, go_skill, fe_skill, rs_skill = install.PROJECT_SKILLS
+        ai, ui, fe_skill = install.PROJECT_SKILLS
         cmd = ["-I", self.repo / "install.py"]
         target = ["--project", project]
         for flags in [
             target,
             ["--skill", ai],
             [*target, "--skill", install.SKILLS[0]],
+            [*target, "--skill", "go-project-engineering"],
+            [*target, "--skill", "rust-project-engineering"],
             ["--project", self.home, "--skill", ui],
             ["--project", self.repo, "--skill", ai],
         ]:
             self.invoke(*cmd, *flags, fail=True)
+        promoted_err = self.invoke(
+            *cmd, *target, "--skill", "go-project-engineering", fail=True
+        )
+        self.assertIn("已升格为用户级 Skill", promoted_err)
         self.assertFalse((project / ".agents").exists())
         entry = [*cmd, *target, "--skill"]
         before = snapshot(project)
@@ -432,36 +456,25 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
         warned = self.invoke(*cmd, "--project", other, "--skill", ai, split=True)
         self.assertEqual(json.loads(warned.stdout)["skills"], {ai: "add"})
         self.assertIn("遮蔽风险", warned.stderr)
-        # A Go project with go.mod can install go-project-engineering & frontend-engineering.
+        # Legacy Go project with promoted skill in .agents/.agent-rules.json stays compatible.
         go_repo = self.root / "go-app"
         go_repo.mkdir()
         (go_repo / "go.mod").write_text("module example.com/sample\n\ngo 1.24.0\n")
-        self.invoke(
-            *cmd, "--project", go_repo, "--skill", go_skill, "--skill", fe_skill
+        (go_repo / ".agents/skills/go-project-engineering").mkdir(parents=True)
+        (go_repo / ".agents" / install.STATE).write_text(
+            json.dumps({"go-project-engineering": "0" * 64})
         )
-        self.assertEqual(
-            {p.name for p in (go_repo / ".agents/skills").iterdir()},
-            {go_skill, fe_skill},
+        legacy_out = self.invoke(
+            *cmd, "--project", go_repo, "--skill", fe_skill, split=True
         )
-        for name in (go_skill, fe_skill):
-            page = go_repo / ".agents/skills" / name / "SKILL.md"
-            for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
-                if "://" not in link:
-                    file = (page.parent / link).resolve()
-                    self.assertTrue(file.is_relative_to(page.parent) and file.is_file())
-        # A Rust workspace with Cargo.toml can install rust-project-engineering.
-        rs_repo = self.root / "rs-app"
-        rs_repo.mkdir()
-        (rs_repo / "Cargo.toml").write_text('[workspace]\nmembers = []\n')
-        self.invoke(*cmd, "--project", rs_repo, "--skill", rs_skill)
-        self.assertEqual(
-            {p.name for p in (rs_repo / ".agents/skills").iterdir()}, {rs_skill}
-        )
-        rs_page = rs_repo / ".agents/skills" / rs_skill / "SKILL.md"
-        for link in re.findall(r"\]\(([^)]+)\)", rs_page.read_text()):
+        self.assertEqual(json.loads(legacy_out.stdout)["skills"], {fe_skill: "add"})
+        self.assertIn("遮蔽风险", legacy_out.stderr)
+        self.assertIn("go-project-engineering", legacy_out.stderr)
+        fe_page = go_repo / ".agents/skills" / fe_skill / "SKILL.md"
+        for link in re.findall(r"\]\(([^)]+)\)", fe_page.read_text()):
             if "://" not in link:
-                file = (rs_page.parent / link).resolve()
-                self.assertTrue(file.is_relative_to(rs_page.parent) and file.is_file())
+                file = (fe_page.parent / link).resolve()
+                self.assertTrue(file.is_relative_to(fe_page.parent) and file.is_file())
 
     def test_project_model_checker(self):
         root = self.root / "sample"
@@ -592,46 +605,39 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
             report = json.loads(bad.stdout)
             self.assertTrue(report["violations"] and report["cycles"])
 
-        # 2. Go DAG gate template via go test (idiomatic *_test.go allowed, dual DAG enforced).
+        # 2. User-level Go skill init_go_project.py + real go test ./... + negative check.
         if shutil.which("go"):
+            self.invoke("-I", self.repo / "install.py")
+            go_init = (
+                self.home
+                / ".agents/skills/go-project-engineering/scripts/init_go_project.py"
+            )
             go_proj = self.root / "go_sample"
-            go_proj.mkdir()
-            (go_proj / "go.mod").write_text("module example.com/sample\n\ngo 1.24.0\n")
             self.invoke(
                 "-I",
-                self.repo / "install.py",
-                "--project",
+                go_init,
+                "--target",
                 go_proj,
-                "--skill",
-                "go-project-engineering",
+                "--module",
+                "example.com/notes-service",
+                "--name",
+                "notes",
+                "--with-http",
+                "--dry-run",
             )
-            template = (
-                go_proj
-                / ".agents/skills/go-project-engineering/assets/dag_test.go"
+            self.assertFalse(go_proj.exists())
+            self.invoke(
+                "-I",
+                go_init,
+                "--target",
+                go_proj,
+                "--module",
+                "example.com/notes-service",
+                "--name",
+                "notes",
+                "--with-http",
             )
-            pkg_files = {
-                "cmd/sample/main.go": 'package main\nimport "example.com/sample/internal/cli"\nfunc main() { cli.Run() }\n',
-                "internal/cli/command.go": 'package cli\nimport "example.com/sample/internal/bootstrap"\nfunc Run() { _ = bootstrap.New() }\n',
-                "internal/bootstrap/bootstrap.go": 'package bootstrap\nimport ("example.com/sample/internal/api"; "example.com/sample/internal/app"; "example.com/sample/internal/db"; "example.com/sample/internal/storage"; "example.com/sample/internal/workflow")\nfunc New() any { return []any{api.OK, app.OK, db.OK, storage.OK, workflow.OK} }\n',
-                "internal/app/app.go": 'package app\nimport "example.com/sample/internal/logging"\nvar OK = logging.OK\n',
-                "internal/api/router.go": 'package api\nimport ("example.com/sample/internal/api/handler"; "example.com/sample/internal/api/middleware"; "example.com/sample/internal/api/request"; "example.com/sample/internal/api/response"; "example.com/sample/internal/workflow")\nvar OK = []any{handler.OK, middleware.OK, request.OK, response.OK, workflow.OK}\n',
-                "internal/api/handler/h.go": 'package handler\nimport ("example.com/sample/internal/api/request"; "example.com/sample/internal/api/response"; "example.com/sample/internal/workflow")\nvar OK = []any{request.OK, response.OK, workflow.OK}\n',
-                "internal/api/middleware/m.go": 'package middleware\nimport ("example.com/sample/internal/api/response"; "example.com/sample/internal/logging")\nvar OK = []any{response.OK, logging.OK}\n',
-                "internal/api/request/r.go": 'package request\nimport "example.com/sample/internal/api/response"\nvar OK = response.OK\n',
-                "internal/api/response/resp.go": "package response\nvar OK = 1\n",
-                "internal/workflow/use.go": 'package workflow\nimport ("example.com/sample/internal/domain"; "example.com/sample/internal/logging")\nvar OK = []any{domain.OK, logging.OK}\n',
-                "internal/domain/model.go": "package domain\nvar OK = 1\n",
-                "internal/domain/model_test.go": 'package domain\nimport "testing"\nfunc TestModel(t *testing.T) { if OK != 1 { t.Fatal() } }\n',
-                "internal/db/db.go": 'package db\nimport ("database/sql"; "example.com/sample/internal/config"; "example.com/sample/internal/domain")\nvar _ *sql.DB\nvar OK = []any{config.OK, domain.OK}\n',
-                "internal/storage/store.go": 'package storage\nimport "example.com/sample/internal/config"\nvar OK = config.OK\n',
-                "internal/config/cfg.go": "package config\nvar OK = 1\n",
-                "internal/logging/log.go": 'package logging\nimport "example.com/sample/internal/config"\nvar OK = config.OK\n',
-                "verification/tests/architecture/dag_test.go": template.read_text(),
-            }
-            for rel, body in pkg_files.items():
-                p = go_proj / rel
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(body)
+            self.assertTrue((go_proj / ".golangci.yml").is_file())
             go_env = dict(self.env, GOCACHE=str(self.root / "gocache"))
             ok_go = subprocess.run(
                 ["go", "test", "./..."],
@@ -643,7 +649,7 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
             self.assertEqual(ok_go.returncode, 0, ok_go.stdout + ok_go.stderr)
             # Forbidden external import in domain fails TestImports.
             (go_proj / "internal/domain/model.go").write_text(
-                'package domain\nimport _ "net/http"\nvar OK = 1\n'
+                'package domain\nimport _ "net/http"\ntype Label struct{}\n'
             )
             bad_go = subprocess.run(
                 ["go", "test", "./verification/tests/architecture/..."],
@@ -656,68 +662,35 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
             self.assertIn("forbidden external package", bad_go.stdout)
 
     def test_rust_project_skill(self):
+        self.invoke("-I", self.repo / "install.py")
+        rs_skill_dir = self.home / ".agents/skills/rust-project-engineering"
+        rs_init = rs_skill_dir / "scripts/init_rust_workspace.py"
+        checker = rs_skill_dir / "scripts/check_workspace_dag.py"
         ws = self.root / "rust_ws"
-        ws.mkdir()
-        root_toml = """[workspace]
-resolver = "2"
-members = ["crates/*"]
-
-[workspace.metadata.engineering]
-domain_crates = ["app-domain-core"]
-domain_forbidden_deps = ["axum", "tokio", "rusqlite"]
-unsafe_allowed_crates = ["app-native"]
-forbid_panics_in_prod = true
-
-[workspace.metadata.engineering.single_owner_deps]
-rusqlite = ["app-db"]
-
-[workspace.metadata.engineering.allowed]
-app-cli = ["app-api", "app-db", "app-native", "app-workflow"]
-app-api = ["app-schemas", "app-workflow"]
-app-workflow = ["app-domain-core", "app-schemas"]
-app-domain-core = ["app-schemas"]
-app-native = ["app-schemas"]
-app-db = ["app-domain-core", "app-schemas"]
-app-schemas = []
-"""
-        (ws / "Cargo.toml").write_text(root_toml)
         self.invoke(
             "-I",
-            self.repo / "install.py",
-            "--project",
+            rs_init,
+            "--target",
             ws,
-            "--skill",
-            "rust-project-engineering",
+            "--name",
+            "workspace-cli",
+            "--prefix",
+            "app",
+            "--dry-run",
         )
-        checker = (
-            ws
-            / ".agents/skills/rust-project-engineering/scripts/check_workspace_dag.py"
+        self.assertFalse(ws.exists())
+        self.invoke(
+            "-I",
+            rs_init,
+            "--target",
+            ws,
+            "--name",
+            "workspace-cli",
+            "--prefix",
+            "app",
         )
-
-        def write_crate(name, deps, src="pub fn ok() -> i32 { 1 }\n"):
-            cdir = ws / "crates" / name
-            (cdir / "src").mkdir(parents=True, exist_ok=True)
-            dep_lines = "".join(f'{k} = "0.1"\n' for k in deps)
-            (cdir / "Cargo.toml").write_text(
-                f'[package]\nname = "{name}"\nversion = "0.1.0"\n\n[dependencies]\n{dep_lines}'
-            )
-            (cdir / "src/lib.rs").write_text(src)
-
-        write_crate("app-schemas", [])
-        write_crate(
-            "app-domain-core",
-            ["app-schemas"],
-            "pub fn calc(v: i32) -> i32 { v }\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() { let _ = Some(1).unwrap(); }\n}\n",
-        )
-        write_crate(
-            "app-native",
-            ["app-schemas"],
-            "// SAFETY: synthetic fixture\npub fn raw() { unsafe { let _ = 1; } }\n",
-        )
-        write_crate("app-db", ["app-domain-core", "app-schemas", "rusqlite"])
-        write_crate("app-workflow", ["app-domain-core", "app-schemas"])
-        write_crate("app-api", ["app-schemas", "app-workflow", "axum"])
-        write_crate("app-cli", ["app-api", "app-db", "app-native", "app-workflow"])
+        self.assertTrue((ws / "rustfmt.toml").is_file())
+        self.assertTrue((ws / "deny.toml").is_file())
 
         def run_gate(expect_ok=True):
             proc = subprocess.run(
@@ -730,6 +703,16 @@ app-schemas = []
             return json.loads(proc.stdout)
 
         self.assertTrue(run_gate(True)["ok"])
+
+        def write_crate(name, deps, src="pub fn ok() -> i32 { 1 }\n"):
+            cdir = ws / "crates" / name
+            (cdir / "src").mkdir(parents=True, exist_ok=True)
+            dep_lines = "".join(f'{k} = "0.1"\n' for k in deps)
+            (cdir / "Cargo.toml").write_text(
+                f'[package]\nname = "{name}"\nversion = "0.1.0"\n\n[dependencies]\n{dep_lines}'
+            )
+            (cdir / "src/lib.rs").write_text(src)
+
         # 1. Forbidden local crate edge (workflow -> db)
         write_crate("app-workflow", ["app-domain-core", "app-schemas", "app-db"])
         self.assertTrue(
@@ -748,19 +731,33 @@ app-schemas = []
         )
         write_crate("app-domain-core", ["app-schemas"])
         # 4. Single-owner driver violation (app-api -> rusqlite)
-        write_crate("app-api", ["app-schemas", "app-workflow", "axum", "rusqlite"])
+        write_crate("app-api", ["app-schemas", "app-workflow", "rusqlite"])
         self.assertTrue(
             any("restricted to ['app-db']" in e for e in run_gate(False)["errors"])
         )
-        write_crate("app-api", ["app-schemas", "app-workflow", "axum"])
+        write_crate("app-api", ["app-schemas", "app-workflow"])
         # 5. Unsafe and prod unwrap outside allowed crates
-        write_crate("app-workflow", ["app-domain-core", "app-schemas"], "pub fn f() { unsafe {} }\n")
-        self.assertTrue(
-            any("unsafe code outside allowed crates" in e for e in run_gate(False)["errors"])
+        write_crate(
+            "app-workflow",
+            ["app-domain-core", "app-schemas"],
+            "pub fn f() { unsafe {} }\n",
         )
-        write_crate("app-workflow", ["app-domain-core", "app-schemas"], "pub fn f() { Some(1).unwrap(); }\n")
         self.assertTrue(
-            any("unwrap/expect/panic in production" in e for e in run_gate(False)["errors"])
+            any(
+                "unsafe code outside allowed crates" in e
+                for e in run_gate(False)["errors"]
+            )
+        )
+        write_crate(
+            "app-workflow",
+            ["app-domain-core", "app-schemas"],
+            "pub fn f() { Some(1).unwrap(); }\n",
+        )
+        self.assertTrue(
+            any(
+                "unwrap/expect/panic in production" in e
+                for e in run_gate(False)["errors"]
+            )
         )
         write_crate("app-workflow", ["app-domain-core", "app-schemas"])
         self.assertTrue(run_gate(True)["ok"])

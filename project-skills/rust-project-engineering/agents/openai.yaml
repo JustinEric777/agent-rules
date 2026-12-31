@@ -1,4 +1,0 @@
-interface:
-  display_name: "Rust 工程规范与门禁"
-  short_description: "统一 Rust Workspace 分层、DDD 边界、单向 DAG、unsafe 隔离与 Clippy/rustfmt 规范"
-  default_prompt: "使用 $rust-project-engineering 审查或设计当前 Rust Workspace 的 crate 分层、DDD 边界、合理化抽象与静态门禁。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Go Project Engineering"
+  short_description: "Initialize, audit, and build Go projects with DDD, single-file assembly, and dual DAG gates"
+  default_prompt: "Use $go-project-engineering in init, audit, or develop mode to scaffold, audit, or refine this Go repository with single-file assembly, consumer-side interfaces, database ownership, and dual-level DAG tests."

@@ -32,6 +32,7 @@ def install(source):
     return dest
 
 
+ew = install(KIT.parent / "engineering-workspace")
 kit = install(KIT)
 project = home / "sample"
 
@@ -55,7 +56,7 @@ def initialize(path, *args, fail=False):
 initialize(project)
 # Links in the rendered map resolve relative to the project root.
 check_links(project / "AGENTS.md")
-run(PY, "-B", kit / "scripts/init_workspace.py", "--target", project)
+run(PY, "-B", ew / "scripts/init_workspace.py", "--target", project)
 absent = home / "db case"
 assert "missing" in initialize(absent, "--features", "cli,workflow,sqlite", fail=True)
 assert not absent.exists()
@@ -90,7 +91,7 @@ run(
 )
 run(PY, "-I", "-B", "plan/tools/check.py", cwd=project)
 run(PY, "-I", "-B", "plan/tools/session.py", "list", cwd=project)
-run(PY, "-I", "-B", "plan/tools/workspace.py", "check", "--kit", kit, cwd=project)
+run(PY, "-I", "-B", "plan/tools/workspace.py", "check", "--kit", ew, cwd=project)
 
 
 def default_nodes():
@@ -119,7 +120,12 @@ detached.rename(kit)
 db = install(KIT.parent / "python-db-engineering")
 initialize(absent, "--features", "cli,workflow,postgresql")
 assert snapshot(absent / "db").items() >= snapshot(db / "assets/postgresql").items()
-for name in ("project-doc-creator", "pyinstaller-packaging"):
+for name in (
+    "project-doc-creator",
+    "pyinstaller-packaging",
+    "go-project-engineering",
+    "rust-project-engineering",
+):
     source = KIT.parent / name
     if source.is_dir():
         install(source)

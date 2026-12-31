@@ -1,0 +1,4 @@
+interface:
+  display_name: "Engineering Workspace"
+  short_description: "Manage cross-language Plan/Session workspaces and shared engineering baselines"
+  default_prompt: "Use $engineering-workspace to preview, initialize, upgrade, repair, or verify the local Plan/Session workspace and shared engineering baselines without altering product source code."

@@ -2,7 +2,7 @@
 
 简体中文 · [English](README.en.md) · [工程协作手册](docs/engineering-workspace-rules.md)
 
-在一个仓库维护 6 个用户级 Skill、5 个可选项目级 Skill、Python/Go/Rust/前端工程规范、项目骨架、Plan 与 Session 工具。每台机器安装一次，每个项目按需接入。业务源码、项目专用 Skill、真实任务和验证记录保留在各自的项目中。
+在一个仓库维护 9 个用户级 Skill、3 个可选项目级 Skill、Python/Go/Rust/前端工程规范、项目骨架、跨语言 Plan 与 Session 工具。每台机器安装一次，每个项目按需接入。业务源码、项目专用 Skill、真实任务和验证记录保留在各自的项目中。
 
 ## 一条命令安装或更新
 
@@ -25,19 +25,16 @@ python3 -I -B install.py
 
 ## 按项目选择专项 Skill
 
-默认安装只更新六个用户级 Skill。以下五项独立按需选择，安装到目标项目的 `.agents/skills/`。项目路径替换为实际根目录，单装时只保留所需的一组 `--skill 名称`。先预览再写入。
+默认安装更新九个用户级 Skill（含跨语言 `engineering-workspace` 以及 Python / Go / Rust 主力语言 Skill）。以下三项按业务特征独立选装，安装到目标项目的 `.agents/skills/`。项目路径替换为实际根目录，单装时只保留所需的一组 `--skill 名称`。先预览再写入。
 
 - [ai-model-inference](project-skills/ai-model-inference/SKILL.md) 适合模型推理适配、多后端隔离、注册、缓存和资源生命周期。静态检查器仅适用于匹配的工程布局。
 - [ui-polish-system](project-skills/ui-polish-system/SKILL.md) 适合页面级视觉、交互、响应式和设计系统评审，复用现有品牌与组件。
-- [go-project-engineering](project-skills/go-project-engineering/SKILL.md) 适合 Go 后端四单文件入口、同构 API、消费者侧接口解耦、原生 CGO 隔离与双级 DAG 门禁。
 - [frontend-engineering](project-skills/frontend-engineering/SKILL.md) 适合 React/TS/Vite 前端单向分层与零环门禁、前后端契约联动及 Playwright 分级测试。
-- [rust-project-engineering](project-skills/rust-project-engineering/SKILL.md) 适合 Rust Cargo Workspace 多 Crate 分层、DDD 领域边界、编译器级单向 DAG、unsafe 边界隔离与 Clippy/rustfmt/cargo-deny 门禁。
 
 ```bash
 python3 -I -B install.py --project /path/to/python-app --skill ai-model-inference --skill ui-polish-system --dry-run
 python3 -I -B install.py --project /path/to/python-app --skill ai-model-inference --skill ui-polish-system
-python3 -I -B install.py --project /path/to/go-app --skill go-project-engineering --skill frontend-engineering --dry-run
-python3 -I -B install.py --project /path/to/rust-app --skill rust-project-engineering --dry-run
+python3 -I -B install.py --project /path/to/web-app --skill frontend-engineering --dry-run
 ```
 
 项目需要已有 Git、README.md、AGENTS.md、pyproject.toml、package.json、go.mod、Cargo.toml 或 Makefile。安装位置由 `--project` 明确指定，重复执行同一命令更新所选项。项目独立记录摘要到 `.agents/.agent-rules.json`。未选择的 Skill 保持原样。已有同名定制先备份、比对并迁移项目差异，冲突时整批停止。按项目自行检查 Git 忽略策略。该操作不写用户目录或接入 Plan。
@@ -52,22 +49,22 @@ python3 -I -B install.py --project /path/to/rust-app --skill rust-project-engine
 | [新建 Python 项目](docs/engineering-workspace-rules.md#新建-python-项目) | 用 `$python-project-scaffold` 确认模型与推理强度，按第一条业务链生成项目和工作区 |
 | [对齐已有项目](docs/engineering-workspace-rules.md#存量项目单次会话对齐) | 用 `$python-project-alignment` 先审计，再按授权逐链迁移。保留已有公开命令、导入和部署契约 |
 | [日常新增需求](docs/engineering-workspace-rules.md#日常新增命令或业务能力) | 直接描述业务行为和验收条件。沿用现有入口、领域规则和写入路径 |
-| [Go / Rust / 前端项目](docs/engineering-workspace-rules.md#多语言与前端项目使用示例) | 选装对应项目级 Skill，配合 `--profile general` 与各栈静态门禁接入 |
+| [Go / Rust / 前端项目](docs/engineering-workspace-rules.md#多语言与前端项目使用示例) | 直接用用户级 `$go-project-engineering` / `$rust-project-engineering`（含一键 `init`）或项目选装前端 Skill，配合 `$engineering-workspace` 接入 |
 | [同步最新规则](docs/engineering-workspace-rules.md#同步最新规则到已有项目) | 分别核对用户安装、项目工作区和根规则。源码迁移单独决定 |
 
 - **只接入 Plan**　在已有 README.md、AGENTS.md、pyproject.toml、go.mod、Cargo.toml、package.json 或 Makefile 的项目根目录执行以下命令（Go/Rust/前端/多语言项目可加 `--profile general` 省略 Python 依赖检查器，纯 `go.mod`/`Cargo.toml` 仓默认自动选用 `general`）。预览通过后再写入。
 
 ```bash
-S="$HOME/.agents/skills/python-project-scaffold"
-python3 -I -B "$S/scripts/init_workspace.py" --target "$PWD" --dry-run
-python3 -I -B "$S/scripts/init_workspace.py" --target "$PWD"
+W="$HOME/.agents/skills/engineering-workspace"
+python3 -I -B "$W/scripts/init_workspace.py" --target "$PWD" --dry-run
+python3 -I -B "$W/scripts/init_workspace.py" --target "$PWD"
 # Go / Rust / frontend / polyglot repos (optional explicit profile):
-# python3 -I -B "$S/scripts/init_workspace.py" --target "$PWD" --profile general --dry-run
+# python3 -I -B "$W/scripts/init_workspace.py" --target "$PWD" --profile general --dry-run
 python3 -I -B plan/tools/workspace.py check
 python3 -I -B plan/tools/session.py list
 ```
 
-已有工作区先看 `python3 -I -B plan/tools/workspace.py status`。仅在要升级时运行 `python3 -I -B plan/tools/workspace.py upgrade --dry-run`，核对后去掉预览参数。安装 Skill 和升级项目是两个独立操作。当前工作区模板为 [0.7.0](skills/python-project-scaffold/assets/VERSION)。[版本迁移、补缺、导出和恢复](skills/python-project-scaffold/references/workspace.md) · [显式续接](skills/python-project-scaffold/assets/workspace/plan/docs/engineering.md)
+已有工作区先看 `python3 -I -B plan/tools/workspace.py status`。仅在要升级时运行 `python3 -I -B plan/tools/workspace.py upgrade --dry-run`，核对后去掉预览参数。安装 Skill 和升级项目是两个独立操作。当前工作区模板为 [0.8.0](skills/engineering-workspace/assets/VERSION)。[版本迁移、补缺、导出和恢复](skills/engineering-workspace/references/workspace.md) · [显式续接](skills/engineering-workspace/assets/workspace/plan/docs/engineering.md)
 
 ## 新建 Python 执行入口
 
@@ -89,11 +86,14 @@ install.py 的 stdout 只输出 JSON 操作计划，警告与备份提示到 std
 
 | 源码 | 职责 |
 |---|---|
-| [python-project-scaffold](skills/python-project-scaffold/SKILL.md) | [规范](skills/python-project-scaffold/references/)、[工程模板](skills/python-project-scaffold/assets/project/)、[Plan 脚本与测试](skills/python-project-scaffold/assets/workspace/plan/)、[初始化和升级](skills/python-project-scaffold/scripts/init_workspace.py) |
-| [python-project-alignment](skills/python-project-alignment/SKILL.md) | 存量审计与渐进迁移，复用相邻同版 scaffold |
+| [engineering-workspace](skills/engineering-workspace/SKILL.md) | 跨语言 [通用基线](skills/engineering-workspace/references/)、[Plan 脚本与测试](skills/engineering-workspace/assets/workspace/plan/)、[工作区初始化与迁移](skills/engineering-workspace/scripts/init_workspace.py) |
+| [python-project-scaffold](skills/python-project-scaffold/SKILL.md) | Python [规范](skills/python-project-scaffold/references/)、[工程模板](skills/python-project-scaffold/assets/project/)与依赖检查器 `inspect_project.py` |
+| [python-project-alignment](skills/python-project-alignment/SKILL.md) | 存量审计与渐进迁移，复用相邻同版 scaffold 与 workspace |
 | [python-db-engineering](skills/python-db-engineering/SKILL.md) | 独立维护 SQLite、PostgreSQL 资产，生成数据库模块时供 scaffold 使用 |
+| [go-project-engineering](skills/go-project-engineering/SKILL.md) | Go 空仓初始化 `init_go_project.py`、四单文件入口、双级 DAG 门禁与存储规范 |
+| [rust-project-engineering](skills/rust-project-engineering/SKILL.md) | Rust Workspace 初始化 `init_rust_workspace.py`、离线 Crate DAG 门禁与 unsafe 隔离 |
 | [karpathy-guidelines](skills/karpathy-guidelines/SKILL.md) | 编码与评审 |
-| [project-doc-creator](skills/project-doc-creator/SKILL.md) | 工程文档 |
+| [project-doc-creator](skills/project-doc-creator/SKILL.md) | 工程文档与 ADR |
 | [pyinstaller-packaging](skills/pyinstaller-packaging/SKILL.md) | 冻结打包、宿主依赖与运行验证 |
 
 通用修改从本仓库开始。用户安装目录和项目受管文件由工具更新。模板中的订单夹具供专项测试，普通生成工程仅含可替换示例。仓库不收录真实业务、历史收据、模型、凭据、生产配置或项目验收器。
@@ -114,6 +114,6 @@ python3 -I -B -m unittest discover -s tests -v
 
 测试使用临时 HOME，覆盖安装、幂等、更新、冲突、互斥、故障回退与断开来源后的空白工作区。可选 pytest 默认只发现根 tests。变更模板时根据 [scaffold](skills/python-project-scaffold/SKILL.md) 选择专项测试。提交前检查文件范围、敏感信息和第三方授权，变更受管文件时同步版本、迁移和回退。维护约定见 [AGENTS.md](AGENTS.md)。
 
-按[交付前核对](docs/engineering-workspace-rules.md#交付前核对)同步实际行为、有效证据和文档，按独立验收或回退边界拆分长任务。普通实施请求按交付目标主动维护任务和检查点，显式续接，纯分析不写入。当前仅支持从 0.6.0 直接升级。0.5.x 及更早来源先按[支持窗口](skills/python-project-scaffold/references/workspace.md)核实历史工具。先在独立副本核实受管摘要、原有能力和本地定制。启用入口依赖限制前核实真实导入路径。
+按[交付前核对](docs/engineering-workspace-rules.md#交付前核对)同步实际行为、有效证据和文档，按独立验收或回退边界拆分长任务。普通实施请求按交付目标主动维护任务和检查点，显式续接，纯分析不写入。当前仅支持从 0.7.0 直接升级至 0.8.0（旧项目原 `workspace.py` 可经同级 scaffold 薄转发桩平滑升级）。0.6.0 及更早来源先按[支持窗口](skills/engineering-workspace/references/workspace.md)核实历史工具。先在独立副本核实受管摘要、原有能力和本地定制。启用入口依赖限制前核实真实导入路径。
 
-[资源生命周期](skills/python-project-scaffold/references/resource-lifecycle.md) · [公开契约与历史迁移](skills/python-project-scaffold/references/contracts-and-migrations.md) · [定向验证](skills/python-project-scaffold/references/verification.md) · [可观测性](skills/python-project-scaffold/references/observability.md) · [安全基线](skills/python-project-scaffold/references/security-baseline.md)
+[资源生命周期](skills/engineering-workspace/references/resource-lifecycle.md) · [公开契约与历史迁移](skills/engineering-workspace/references/contracts-and-migrations.md) · [定向验证](skills/engineering-workspace/references/verification.md) · [可观测性](skills/engineering-workspace/references/observability.md) · [安全基线](skills/engineering-workspace/references/security-baseline.md)

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Go 工程规范与门禁"
-  short_description: "统一 Go 四单文件入口、同构 API、接口化工作流、原生隔离与双级 DAG 门禁"
-  default_prompt: "使用 $go-project-engineering 审查或设计当前 Go 工程的目录边界、接口解耦、DAG 门禁与构建规范。"

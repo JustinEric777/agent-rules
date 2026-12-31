@@ -50,7 +50,7 @@ class InstallTests(unittest.TestCase):
         project = self.home / "existing"
         project.mkdir()
         (project / "README.md").write_text("project")
-        init = self.dest / "python-project-scaffold/scripts/init_workspace.py"
+        init = self.dest / "engineering-workspace/scripts/init_workspace.py"
         self.call(init, "--target", project)
         self.assertEqual((project / "README.md").read_text(), "project")
         self.assertEqual(set(p.name for p in project.iterdir()), {"README.md", "plan"})

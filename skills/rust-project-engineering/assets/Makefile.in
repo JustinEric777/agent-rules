@@ -1,0 +1,16 @@
+.PHONY: fmt lint test arch verify
+
+fmt:
+	cargo fmt --all -- --check
+
+lint:
+	cargo clippy --workspace --all-targets -- -D warnings
+	@if command -v cargo-deny >/dev/null 2>&1; then cargo deny check; else echo "cargo-deny not installed, skipped"; fi
+
+test:
+	cargo test --workspace
+
+arch:
+	python3 -I -B "$$HOME/.agents/skills/rust-project-engineering/scripts/check_workspace_dag.py" --root .
+
+verify: fmt lint test arch

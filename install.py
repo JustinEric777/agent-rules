@@ -14,18 +14,29 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent / "skills"
 SKILLS = (
+    "engineering-workspace",
     "python-project-scaffold",
     "python-project-alignment",
     "python-db-engineering",
     "karpathy-guidelines",
     "project-doc-creator",
     "pyinstaller-packaging",
+    "go-project-engineering",
+    "rust-project-engineering",
+)
+WORKSPACE_SKILL = "engineering-workspace"
+VERSIONED_SKILLS = (
+    "engineering-workspace",
+    "python-project-scaffold",
+    "python-project-alignment",
 )
 PROJECT_SKILLS = (
     "ai-model-inference",
     "ui-polish-system",
-    "go-project-engineering",
     "frontend-engineering",
+)
+PROMOTED_PROJECT_SKILLS = (
+    "go-project-engineering",
     "rust-project-engineering",
 )
 CATALOG = {"skills": SKILLS, "project-skills": PROJECT_SKILLS}
@@ -81,7 +92,7 @@ def approved(root):
     entries = regular(root / "distribution.txt").decode("utf-8").splitlines()
     ensure(entries == sorted(set(entries)), "distribution.txt 需排序且无重复")
     paths = set(entries)
-    ensure(ROOT_FILES <= paths, "缺少根分发文件")
+    ensure(paths >= ROOT_FILES, "缺少根分发文件")
     for name in paths - ROOT_FILES:
         path = Path(name)
         ensure(
@@ -249,7 +260,7 @@ def check_tree(root, *, scope=None):
     if missing:
         raise ValueError(f"缺少分发文件 {min(missing)}")
     if scope in (None, "skills"):
-        check_migrations(root / "skills" / SKILLS[0])
+        check_migrations(root / "skills" / WORKSPACE_SKILL)
     return found
 
 
@@ -296,7 +307,10 @@ def inspect(source, base, selected):
     previous = regular(state) if os.path.lexists(state) else None
     managed = json.loads(previous) if previous is not None else {}
     ensure(isinstance(managed, dict), f"无效的安装记录 {state}")
-    ensure(set(managed) <= set(CATALOG[source.name]), "登记记录与目标范围不符")
+    allowed_state = set(CATALOG[source.name])
+    if source.name == "project-skills":
+        allowed_state |= set(PROMOTED_PROJECT_SKILLS)
+    ensure(set(managed) <= allowed_state, "登记记录与目标范围不符")
     expected, before, actions = managed.copy(), {}, {}
     for name in selected:
         src = source / name
@@ -318,19 +332,25 @@ def inspect(source, base, selected):
         actions[name] = action
     if source.name == "project-skills":
         return previous, before, expected, actions, None
-    version = regular(source / SKILLS[0] / "assets/VERSION").decode().strip()
-    required = regular(source / SKILLS[1] / "assets/VERSION").decode().strip()
+    versions = [
+        regular(source / name / "assets/VERSION").decode().strip()
+        for name in VERSIONED_SKILLS
+    ]
+    version = versions[0]
     ensure(
-        re.fullmatch(r"\d+\.\d+\.\d+", version) and version == required,
-        "scaffold 与 alignment 版本不匹配，请核对 assets/VERSION",
+        re.fullmatch(r"\d+\.\d+\.\d+", version) and len(set(versions)) == 1,
+        "workspace、scaffold 与 alignment 版本不匹配，请核对 assets/VERSION",
     )
     for f in ("tools/check.py", "tools/session.py", "tools/workspace.py", "README.md"):
-        regular(source / SKILLS[0] / "assets/workspace/plan" / f)
+        regular(source / WORKSPACE_SKILL / "assets/workspace/plan" / f)
     return previous, before, expected, actions, version
 
 
 def installed_version(base, source_version):
-    kit = base / "skills" / SKILLS[0]
+    kit = base / "skills" / WORKSPACE_SKILL
+    if not kit.exists():
+        legacy = base / "skills/python-project-scaffold"
+        kit = legacy if legacy.exists() else kit
     if not kit.exists():
         return None, "absent"
     path = kit / "assets/VERSION"
@@ -378,8 +398,9 @@ def install(source, base, dry_run, selected=SKILLS):
         present = {p.name for p in dest.iterdir() if p.is_dir()}
         shadowed = sorted(present & set(SKILLS))
         if shadowed:
+            names = ", ".join(shadowed)
             print(
-                f"警告：项目 .agents/skills 含与用户级同名目录（遮蔽风险）：{', '.join(shadowed)}",
+                f"警告：项目 .agents/skills 含与用户级同名目录（遮蔽风险）：{names}",
                 file=sys.stderr,
             )
         retired = sorted(present & {"postgresql-db-creator"})
@@ -460,13 +481,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--skill",
-        choices=PROJECT_SKILLS,
         action="append",
         help="项目级 Skill，可重复指定",
     )
     args = parser.parse_args(argv)
     if (args.project is None) != (args.skill is None):
         parser.error("--project 和 --skill 必须同时使用")
+    if args.skill is not None:
+        for name in args.skill:
+            if name in PROMOTED_PROJECT_SKILLS:
+                raise ValueError(
+                    f"{name} 已升格为用户级 Skill，"
+                    f"请改用默认安装并清理项目 .agents/skills/{name} 以避免遮蔽"
+                )
+            if name not in PROJECT_SKILLS:
+                parser.error(
+                    f"无效的 --skill 选项: {name}（可选: {', '.join(PROJECT_SKILLS)}）"
+                )
     home = Path.home()
     directory(home)
     root, source, selected = home, SOURCE, SKILLS
