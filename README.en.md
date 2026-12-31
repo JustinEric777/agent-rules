@@ -20,9 +20,10 @@ The installer reads the current working tree (including uncommitted edits), writ
 | `add` | Copies a listed directory into `~/.agents/skills/` |
 | `keep` | Identical content. First run records digests in `~/.agents/.agent-rules.json`; later unchanged runs skip writes |
 | `update` | Replaces a copy only if it matches the previous record; old copies and state stay in `~/.agents/.agent-rules-*/previous/` |
+| `remove` | Removes a retired or demoted directory only if it matches the previous record; old copies and state stay in `~/.agents/.agent-rules-*/previous/` |
 | `conflict` | Stops the batch. Back up and compare local edits, merge intended changes or move custom copies outside discovery, then preview again |
 
-Upgrading from `0.7.0` to `1.0.0` stays compatible with legacy `.agent-rules.json` records and prints a stderr hint to review and remove retired or demoted directories manually (never auto-deleted). See [1.0.0 migration](docs/maintenance-and-migration.md#100-使用与迁移).
+Upgrading from `0.7.0` to `1.0.0` stays compatible with legacy `.agent-rules.json` records, automatically moves unmodified retired or demoted directories into `~/.agents/.agent-rules-*/previous/` and removes them from `~/.agents/skills/`; locally edited or untracked directories trigger `conflict` instead of deletion. See [1.0.0 migration](docs/maintenance-and-migration.md#100-使用与迁移).
 
 ## Optional project skills
 

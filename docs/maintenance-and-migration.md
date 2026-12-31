@@ -75,7 +75,7 @@ python3 -I -B "$W/scripts/init_workspace.py" --target "$PWD" --backup /已审阅
 
 1. **升级窗口（`0.7.0 → 1.0.0` 单跳直升）**：
    - 本次将跨语言底座收敛至 `engineering-workspace`（`1.0.0`），合并 Python 三件套为 `python-project-engineering`（`1.0.0`），Go/Rust 升格为用户级、`pyinstaller-packaging` 下沉为项目选装。
-   - **开发机用户级安装升级**：在规则仓根先 `--dry-run` 再运行 `python3 -I -B install.py`。安装器自动兼容旧 `0.7.0` 的 `~/.agents/.agent-rules.json`，将旧记录备份至 `previous/`，并在 stderr 提示检查与手动清理已合并或下沉的旧目录（`python-project-scaffold`、`python-project-alignment`、`python-db-engineering`、`pyinstaller-packaging`），**绝不自动删除用户目录**。
+   - **开发机用户级安装升级**：在规则仓根先 `--dry-run` 再运行 `python3 -I -B install.py`。安装器自动兼容旧 `0.7.0` 的 `~/.agents/.agent-rules.json`，将未改动的已合并或下沉旧目录（`python-project-scaffold`、`python-project-alignment`、`python-db-engineering`、`pyinstaller-packaging`）与旧记录一并移入 `~/.agents/.agent-rules-*/previous/` 备份，并从 `~/.agents/skills/` 自动移除（`remove`）；若旧目录存在本地修改或未登记内容则报 `conflict` 停止，不误删自定义文件。
    - **既有 `0.7.0` 项目工作区单跳升级**：备份 `plan/workspace.json` 与全部受管原件，在独立副本预演确认后于目标项目根运行：
      ```bash
      W="$HOME/.agents/skills/engineering-workspace"
@@ -105,7 +105,7 @@ python3 -I -B "$W/scripts/init_workspace.py" --target "$PWD" --backup /已审阅
 
 1. **分发清单与磁盘**：新增或移动文件逐项审查后更新排序唯一的 [distribution.txt](../distribution.txt) 与 [.gitignore](../.gitignore)，排除业务源码、真实计划、模型、凭据与环境配置。
 2. **Git 与双语一致性**：核对 `git status` / `git diff`，确认 `README.md` 与 `README.en.md` 的所有 `bash` 块逐字节一致、全部相对链接与锚点有效。
-3. **临时 HOME 安装验证**：使用干净副本与临时 HOME 校验添加、幂等、更新、冲突、互斥、故障回退与退役目录提示。
+3. **临时 HOME 安装验证**：使用干净副本与临时 HOME 校验添加、幂等、更新、冲突、互斥、故障回退与退役目录自动清理及备份。
 4. **专项与迁移验收**：按影响在规则仓库根目录执行以下验证（维护约定见 [AGENTS.md](../AGENTS.md)）：
 
 ```bash

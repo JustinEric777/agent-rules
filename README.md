@@ -20,9 +20,10 @@ python3 -I -B install.py
 | `add` | 复制登记的目录到 `~/.agents/skills/` |
 | `keep` | 内容一致。首次登记摘要到 `~/.agents/.agent-rules.json`，之后无变化跳过写入 |
 | `update` | 仅替换与上次登记一致的副本；旧版与原记录保留在 `~/.agents/.agent-rules-*/previous/` |
+| `remove` | 仅清理与上次登记一致的已退役/下沉旧目录；原件与原记录保留在 `~/.agents/.agent-rules-*/previous/` |
 | `conflict` | 整批停止。先备份并比对本地改动，合并到源码或移出发现目录后重新预览 |
 
-从旧版 `0.7.0` 升级至 `1.0.0` 时，安装器自动兼容旧 `.agent-rules.json`，并在 stderr 提示检查与手动清理已合并或下沉的旧目录（不自动删除用户目录文件）。详见 [1.0.0 迁移说明](docs/maintenance-and-migration.md#100-使用与迁移)。
+从旧版 `0.7.0` 升级至 `1.0.0` 时，安装器自动兼容旧 `.agent-rules.json`，将未改动的已合并或下沉旧目录移入 `~/.agents/.agent-rules-*/previous/` 备份并从 `~/.agents/skills/` 清理；若旧目录含本地修改或未登记内容则报 `conflict` 停止。详见 [1.0.0 迁移说明](docs/maintenance-and-migration.md#100-使用与迁移)。
 
 ## 按项目选择专项 Skill
 

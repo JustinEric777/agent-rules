@@ -167,6 +167,55 @@ class InstallTests(unittest.TestCase):
             )
         )
 
+    def test_retired_removal_and_rollback(self):
+        self.call(ROOT / "install.py")
+        state = json.loads(self.state.read_text())
+        retired = install.RETIRED_USER_SKILLS[:2]
+        for name in retired:
+            folder = self.dest / name
+            folder.mkdir()
+            (folder / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+            state[name] = install.fingerprint(folder)
+        old_bytes = (json.dumps(state, indent=2, sort_keys=True) + "\n").encode()
+        self.state.write_bytes(old_bytes)
+        before_dest = install.fingerprint(self.dest)
+        rename = Path.rename
+
+        def fail_second_remove(src, dst):
+            if src == self.dest / retired[1] and dst.parent.name == "previous":
+                raise OSError("injected-remove")
+            return rename(src, dst)
+
+        with (
+            patch.object(Path, "rename", fail_second_remove),
+            self.assertRaisesRegex(OSError, "injected-remove"),
+        ):
+            install.install(install.SOURCE, self.base, False)
+        self.assertEqual(self.state.read_bytes(), old_bytes)
+        self.assertEqual(install.fingerprint(self.dest), before_dest)
+        for name in retired:
+            self.assertTrue((self.dest / name).is_dir())
+
+        result = self.call(ROOT / "install.py", split=True)
+        actions = json.loads(result.stdout)["skills"]
+        for name in install.SKILLS:
+            self.assertEqual(actions[name], "keep")
+        for name in retired:
+            self.assertEqual(actions[name], "remove")
+            self.assertFalse((self.dest / name).exists())
+        previous = next(
+            path
+            for path in self.base.glob(".agent-rules-*/previous")
+            if str(path) in result.stderr
+        )
+        self.assertEqual((previous / install.STATE).read_bytes(), old_bytes)
+        for name in retired:
+            self.assertEqual(
+                (previous / name / "SKILL.md").read_text(),
+                f"---\nname: {name}\n---\n",
+            )
+        self.assertEqual(set(json.loads(self.state.read_text())), set(install.SKILLS))
+
 
 if __name__ == "__main__":
     unittest.main()

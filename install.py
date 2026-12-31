@@ -341,6 +341,13 @@ def inspect(source, base, selected):
         else:
             action = "conflict"
         actions[name] = action
+    if source.name == "skills":
+        for name in RETIRED_USER_SKILLS:
+            actual = fingerprint(dest / name)
+            if actual is None:
+                continue
+            before[name] = actual
+            actions[name] = "remove" if managed.get(name) == actual else "conflict"
     if source.name == "project-skills":
         return previous, before, expected, actions, None
     versions = [
@@ -406,15 +413,6 @@ def install(source, base, dry_run, selected=SKILLS):
     )
     if direction in {"downgrade", "unknown"}:
         print("警告：已安装的模板版本较高或未知，请核对变更和备份。", file=sys.stderr)
-    if source.name == "skills" and dest.is_dir():
-        present = {p.name for p in dest.iterdir() if p.is_dir()}
-        leftover = sorted(present & set(RETIRED_USER_SKILLS))
-        if leftover:
-            names = ", ".join(leftover)
-            print(
-                f"提示：用户目录含已合并或下沉的旧 Skill，核对后可清理：{names}",
-                file=sys.stderr,
-            )
     if source.name == "project-skills" and dest.is_dir():
         present = {p.name for p in dest.iterdir() if p.is_dir()}
         shadowed = sorted(present & set(SKILLS))
@@ -453,6 +451,8 @@ def install(source, base, dry_run, selected=SKILLS):
     swapped = []
     try:
         for name in changes:
+            if actions[name] == "remove":
+                continue
             shutil.copytree(
                 source / name,
                 fresh / name,
@@ -471,9 +471,13 @@ def install(source, base, dry_run, selected=SKILLS):
             if before[name] is not None:
                 target.rename(old / name)
             swapped.append(name)
-            (fresh / name).rename(target)
+            if actions[name] != "remove":
+                (fresh / name).rename(target)
         for name in selected:
             ensure(fingerprint(dest / name) == expected[name], f"安装校验失败 {name}")
+        for name, action in actions.items():
+            if action == "remove":
+                ensure(not os.path.lexists(dest / name), f"清理校验失败 {name}")
         record.replace(base / STATE)
     except BaseException:
         print(f"切换异常，保留现场 {stage}", file=sys.stderr)
@@ -481,14 +485,15 @@ def install(source, base, dry_run, selected=SKILLS):
             for name in reversed(swapped):
                 target = dest / name
                 if (
-                    not (fresh / name).exists()
+                    actions[name] != "remove"
+                    and not (fresh / name).exists()
                     and fingerprint(target) == expected[name]
                 ):
                     target.rename(fresh / name)
                 if (old / name).exists() and not os.path.lexists(target):
                     (old / name).rename(target)
         raise
-    if "update" in actions.values():
+    if any(a in {"update", "remove"} for a in actions.values()):
         print(f"原件与上次安装记录保留在 {old}", file=sys.stderr)
     else:
         shutil.rmtree(stage)

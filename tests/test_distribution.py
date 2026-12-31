@@ -351,11 +351,21 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
         legacy_skills = self.home / ".agents/skills"
         for old_name in install.RETIRED_USER_SKILLS:
             (legacy_skills / old_name).mkdir(parents=True)
-            (legacy_skills / old_name / "SKILL.md").write_text(f"---\nname: {old_name}\n---\n")
+            (legacy_skills / old_name / "SKILL.md").write_text(
+                f"---\nname: {old_name}\n---\n"
+            )
         (legacy_skills / "python-project-scaffold/assets").mkdir(parents=True)
         (legacy_skills / "python-project-scaffold/assets/VERSION").write_text("0.7.0\n")
-        old_state = {old_name: "0" * 64 for old_name in install.RETIRED_USER_SKILLS}
-        (self.home / ".agents" / install.STATE).write_text(json.dumps(old_state))
+        old_state = {
+            old_name: install.fingerprint(legacy_skills / old_name)
+            for old_name in install.RETIRED_USER_SKILLS
+        }
+        old_state_bytes = json.dumps(old_state).encode()
+        (self.home / ".agents" / install.STATE).write_bytes(old_state_bytes)
+        retired_before = {
+            old_name: snapshot(legacy_skills / old_name)
+            for old_name in install.RETIRED_USER_SKILLS
+        }
         pre = subprocess.run(
             [sys.executable, "-I", "-B", self.repo / "install.py", "--dry-run"],
             capture_output=True,
@@ -363,17 +373,65 @@ assert not supported("0.6.0","1.0.0",(0,7),pins)
             env=self.env,
         )
         self.assertEqual(pre.returncode, 0, pre.stderr)
-        self.assertEqual(json.loads(pre.stdout)["installed_version"], "0.7.0")
-        self.assertEqual(json.loads(pre.stdout)["version"], "1.0.0")
-        self.assertEqual(json.loads(pre.stdout)["version_change"], "upgrade")
-        self.assertIn("已合并或下沉的旧 Skill", pre.stderr)
-        upgraded = self.invoke("-I", self.repo / "install.py", split=True)
-        self.assertIn("已合并或下沉的旧 Skill", upgraded.stderr)
-        new_state = json.loads((self.home / ".agents" / install.STATE).read_text())
-        self.assertEqual(set(new_state), set(install.SKILLS))
-        # Installer never deletes user's retired directories automatically.
+        pre_data = json.loads(pre.stdout)
+        self.assertEqual(pre_data["installed_version"], "0.7.0")
+        self.assertEqual(pre_data["version"], "1.0.0")
+        self.assertEqual(pre_data["version_change"], "upgrade")
+        for old_name in install.RETIRED_USER_SKILLS:
+            self.assertEqual(pre_data["skills"][old_name], "remove")
+            self.assertTrue((legacy_skills / old_name).is_dir())
+        # Local edit inside a retired directory triggers conflict instead of deleting it.
+        edited = legacy_skills / "python-db-engineering/SKILL.md"
+        orig_text = edited.read_text()
+        edited.write_text(orig_text + "\nlocal edit\n")
+        blocked = subprocess.run(
+            [sys.executable, "-I", "-B", self.repo / "install.py"],
+            capture_output=True,
+            text=True,
+            env=self.env,
+        )
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertEqual(
+            json.loads(blocked.stdout)["skills"]["python-db-engineering"], "conflict"
+        )
         for old_name in install.RETIRED_USER_SKILLS:
             self.assertTrue((legacy_skills / old_name).is_dir())
+        edited.write_text(orig_text)
+        # Clean upgrade auto-removes unmodified retired directories and backs them up in previous/.
+        upgraded = self.invoke("-I", self.repo / "install.py", split=True)
+        up_data = json.loads(upgraded.stdout)
+        for old_name in install.RETIRED_USER_SKILLS:
+            self.assertEqual(up_data["skills"][old_name], "remove")
+            self.assertFalse((legacy_skills / old_name).exists())
+        backup = next(
+            path
+            for path in (self.home / ".agents").glob(".agent-rules-*/previous")
+            if str(path) in upgraded.stderr
+        )
+        self.assertEqual((backup / install.STATE).read_bytes(), old_state_bytes)
+        for old_name in install.RETIRED_USER_SKILLS:
+            self.assertEqual(snapshot(backup / old_name), retired_before[old_name])
+        new_state = json.loads((self.home / ".agents" / install.STATE).read_text())
+        self.assertEqual(set(new_state), set(install.SKILLS))
+        # Second dry-run shows only the 6 active skills as keep.
+        again = json.loads(self.invoke("-I", self.repo / "install.py", "--dry-run"))
+        self.assertEqual(again["skills"], {name: "keep" for name in install.SKILLS})
+        self.assertEqual(again["record"], "keep")
+        # Untracked directory sharing a retired name triggers conflict instead of silent removal.
+        stray = legacy_skills / "pyinstaller-packaging"
+        stray.mkdir()
+        (stray / "SKILL.md").write_text("custom copy")
+        untracked = subprocess.run(
+            [sys.executable, "-I", "-B", self.repo / "install.py"],
+            capture_output=True,
+            text=True,
+            env=self.env,
+        )
+        self.assertNotEqual(untracked.returncode, 0)
+        self.assertEqual(
+            json.loads(untracked.stdout)["skills"]["pyinstaller-packaging"], "conflict"
+        )
+        self.assertEqual((stray / "SKILL.md").read_text(), "custom copy")
         shutil.rmtree(self.home / ".agents")
         self.invoke("-I", self.repo / "install.py")
         kit = self.home / ".agents/skills" / install.WORKSPACE_SKILL
