@@ -31,4 +31,4 @@ description: "新建 Python 空仓、首次建立骨架或明确接入、升级�
 
 涉及共享资源、公开接口或遗留数据时分别核对[生命周期](references/resource-lifecycle.md)、[契约和迁移](references/contracts-and-migrations.md)。按[验证规则](references/verification.md)选择最小证据。初始化只生成当前能力需要的产品快照，升级工作区不回写产品门禁。
 
-新项目从根 AGENTS.md 获得默认任务维护规则。按交付目标主动判级，模板验收要验证未点名 Skill 的普通需求。仅接入工作区不覆盖根规则，已有项目规则差异交由 alignment 审查。
+新项目从根 AGENTS.md 获得默认任务维护规则。按交付目标主动判级。模板验收用未点名 Skill 或计划的普通需求，覆盖补充、失败保留、暂停续接、独立交付拆分和文档回读，见[实现清单](references/engineering.md)。仅接入工作区不覆盖根规则，已有项目规则差异交由 alignment 审查。

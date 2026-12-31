@@ -148,6 +148,36 @@ class DistributionTests(unittest.TestCase):
         manifest.write_text("\n".join(sorted(paths)) + "\n")
         self.denied("迁移资产与登记不一致")
 
+    def test_release_window(self):
+        """Review these expectations against the release history before rotating."""
+        target = "0.6.0"
+        expected = {"0.5.0", "0.5.1"}
+        for name in ("python-project-scaffold", "python-project-alignment"):
+            version = self.repo / "skills" / name / "assets/VERSION"
+            self.assertEqual(version.read_text().strip(), target, name)
+
+        # Import the isolated kit so the real loader chooses the previous series.
+        probe = """
+import json
+import sys
+sys.path.insert(0, sys.argv[1])
+import init_workspace as kit
+target = (kit.BASE / "assets/VERSION").read_text().strip()
+loaded = {v: kit.trusted_release(v, target)["workspace_version"] for v in kit.MIGRATIONS}
+print(json.dumps(loaded))
+"""
+        result = self.invoke("-I", "-c", probe, self.kit / "scripts", split=True)
+        self.assertEqual(json.loads(result.stdout), {v: v for v in expected})
+        folder = self.kit / "assets/migrations"
+        assets = {folder / f"{v}.json" for v in expected}
+        self.assertEqual(set(folder.iterdir()), assets)
+        listed = (self.repo / "distribution.txt").read_text().splitlines()
+        prefix = folder.relative_to(self.repo).as_posix() + "/"
+        self.assertEqual(
+            [name for name in listed if name.startswith(prefix)],
+            sorted(path.relative_to(self.repo).as_posix() for path in assets),
+        )
+
     def test_window(self):
         sample = """
 import sys
