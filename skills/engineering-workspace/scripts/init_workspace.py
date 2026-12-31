@@ -18,7 +18,7 @@ import workspace as ws  # noqa: E402
 
 MARKER = "plan/WORKSPACE_VERSION"
 MUTABLE = ("plan/README.md", "plan/docs/engineering.md")
-PYTHON_SKILL = "python-project-scaffold"
+PYTHON_SKILL = "python-project-engineering"
 # Reviewed releases only. The installer verifies the same literal without importing it.
 MIGRATIONS = {
     "0.7.0": "e6964bfbf0c2cdba37747336499a9fd3401a76de457ceefb0f5afbfc97916237",
@@ -157,7 +157,7 @@ def default_capabilities(root, args):
 
 def execute(root, args):
     version = ws.regular(BASE / "assets/VERSION").decode().strip()
-    if version != "0.8.0":
+    if version != "1.0.0":
         raise ValueError("unsupported template version")
     prior = read(root, ws.META)
     marker = read(root, MARKER)

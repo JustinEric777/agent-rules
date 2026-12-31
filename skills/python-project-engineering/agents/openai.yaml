@@ -1,0 +1,4 @@
+interface:
+  display_name: "Python Project Engineering"
+  short_description: "Initialize, audit, align, and build Python projects with DDD, DAG gates, and DB patterns"
+  default_prompt: "Use $python-project-engineering in init, audit, plan, apply, db, or develop mode to scaffold a new empty repo, audit/align an existing Python codebase, or implement Python SQLite/PostgreSQL modules."

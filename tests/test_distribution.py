@@ -64,7 +64,7 @@ class DistributionTests(unittest.TestCase):
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, dest)
         self.kit = self.repo / "skills" / install.WORKSPACE_SKILL
-        self.py_kit = self.repo / "skills/python-project-scaffold"
+        self.py_kit = self.repo / "skills/python-project-engineering"
 
     def invoke(self, *args, fail=False, cwd=None, split=False):
         result = subprocess.run(
@@ -151,7 +151,7 @@ class DistributionTests(unittest.TestCase):
 
     def test_release_window(self):
         """Review these expectations against the release history before rotating."""
-        target = "0.8.0"
+        target = "1.0.0"
         expected = {"0.7.0"}
         for name in install.VERSIONED_SKILLS:
             version = self.repo / "skills" / name / "assets/VERSION"
@@ -185,13 +185,13 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from init_workspace import supported, MIGRATIONS
 assert set(MIGRATIONS) == {"0.7.0"}
-pins = set(MIGRATIONS) | {"0.6.0","0.8.0","0.8.2","0.8.10","0.8.12","0.8.02"}
+pins = set(MIGRATIONS) | {"0.6.0","0.8.0","1.0.0","1.0.2","1.0.10","1.0.12","1.0.02"}
 def allowed(v):
-    return supported(v, "0.8.10", (0,7), pins)
-assert all(allowed(v) for v in ("0.7.0","0.8.0","0.8.2"))
-assert not any(allowed(v) for v in ("0.6.0","0.7.99","0.8.10","0.8.12","0.8.02"))
-assert supported("0.8.2","1.0.0",(0,8),pins)
-assert not supported("0.7.0","1.0.0",(0,8),pins)
+    return supported(v, "1.0.10", (0,7), pins)
+assert all(allowed(v) for v in ("0.7.0","1.0.0","1.0.2"))
+assert not any(allowed(v) for v in ("0.6.0","0.8.0","0.7.99","1.0.10","1.0.12","1.0.02"))
+assert supported("0.7.0","1.0.0",(0,7),pins)
+assert not supported("0.6.0","1.0.0",(0,7),pins)
 """
         self.invoke("-I", "-c", sample, self.kit / "scripts")
 
@@ -242,7 +242,7 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
                 "environment" + ": production",
             ),
             (
-                self.repo / "skills/python-project-alignment/agents/openai.yaml",
+                self.py_kit / "agents/openai.yaml",
                 "password" + ": SYNTHETIC_CANARY",
             ),
             ("references/engineering.md", "/ho" + "me/SYNTHETIC_CANARY/local"),
@@ -274,7 +274,7 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
             {f: (self.repo / "skills" / f).read_bytes() for f in expected},
         )
         self.repo.rename(self.root / "detached-source")
-        py_scripts = installed / "python-project-scaffold/scripts"
+        py_scripts = installed / "python-project-engineering/scripts"
         ws_scripts = installed / install.WORKSPACE_SKILL / "scripts"
         project = self.root / "minimal"
         project.mkdir()
@@ -294,6 +294,10 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
         self.assertNotIn(r"\n", rules)
         self.assertNotIn("{entries}", rules)
         self.assertIn('`python -m cli.cli " demo "`', rules)
+        self.assertIn("verify: fmt lint test arch", product["Makefile"].decode())
+        pyproject = product["pyproject.toml"].decode()
+        self.assertIn("[tool.mypy]", pyproject)
+        self.assertIn("[tool.pyright]", pyproject)
         self.invoke("-I", ws_scripts / "init_workspace.py", "--target", project)
         files = snapshot(project)
         self.assertEqual(
@@ -330,9 +334,8 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
         self.assertIn("demo", self.invoke("-m", "cli.cli", " demo ", cwd=project))
 
     def test_compatibility_and_preview(self):
-        alignment = self.repo / "skills/python-project-alignment"
-        required = alignment / "assets/VERSION"
-        audit = alignment / "scripts/audit.py"
+        required = self.py_kit / "assets/VERSION"
+        audit = self.py_kit / "scripts/audit.py"
         current = required.read_text().strip()
         required.unlink()
         self.denied("缺少分发文件")
@@ -344,18 +347,33 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
                 "matching", self.invoke("-I", audit, "--target", self.home, fail=True)
             )
         required.write_text(current)
-        # Legacy 0.7.0 user install (without engineering-workspace yet) detects upgrade.
-        legacy_scaffold = self.home / ".agents/skills/python-project-scaffold/assets"
-        legacy_scaffold.mkdir(parents=True)
-        (legacy_scaffold / "VERSION").write_text("0.7.0\n")
+        # Simulated 0.7.0 user home (with retired user skills in state + dirs) upgrades cleanly to 1.0.0.
+        legacy_skills = self.home / ".agents/skills"
+        for old_name in install.RETIRED_USER_SKILLS:
+            (legacy_skills / old_name).mkdir(parents=True)
+            (legacy_skills / old_name / "SKILL.md").write_text(f"---\nname: {old_name}\n---\n")
+        (legacy_skills / "python-project-scaffold/assets").mkdir(parents=True)
+        (legacy_skills / "python-project-scaffold/assets/VERSION").write_text("0.7.0\n")
+        old_state = {old_name: "0" * 64 for old_name in install.RETIRED_USER_SKILLS}
+        (self.home / ".agents" / install.STATE).write_text(json.dumps(old_state))
         pre = subprocess.run(
             [sys.executable, "-I", "-B", self.repo / "install.py", "--dry-run"],
             capture_output=True,
             text=True,
             env=self.env,
         )
+        self.assertEqual(pre.returncode, 0, pre.stderr)
         self.assertEqual(json.loads(pre.stdout)["installed_version"], "0.7.0")
+        self.assertEqual(json.loads(pre.stdout)["version"], "1.0.0")
         self.assertEqual(json.loads(pre.stdout)["version_change"], "upgrade")
+        self.assertIn("已合并或下沉的旧 Skill", pre.stderr)
+        upgraded = self.invoke("-I", self.repo / "install.py", split=True)
+        self.assertIn("已合并或下沉的旧 Skill", upgraded.stderr)
+        new_state = json.loads((self.home / ".agents" / install.STATE).read_text())
+        self.assertEqual(set(new_state), set(install.SKILLS))
+        # Installer never deletes user's retired directories automatically.
+        for old_name in install.RETIRED_USER_SKILLS:
+            self.assertTrue((legacy_skills / old_name).is_dir())
         shutil.rmtree(self.home / ".agents")
         self.invoke("-I", self.repo / "install.py")
         kit = self.home / ".agents/skills" / install.WORKSPACE_SKILL
@@ -378,7 +396,7 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
         project.mkdir()
         (project / "package.json").write_text("{}")
         source = self.repo / "project-skills"
-        ai, ui, fe_skill = install.PROJECT_SKILLS
+        ai, ui, fe_skill, pi_skill = install.PROJECT_SKILLS
         cmd = ["-I", self.repo / "install.py"]
         target = ["--project", project]
         for flags in [
@@ -448,13 +466,17 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
                 if "://" not in link:
                     file = (page.parent / link).resolve()
                     self.assertTrue(file.is_relative_to(page.parent) and file.is_file())
-        # A second project can select the other skill without inheriting the first.
+        # A second project can install pyinstaller-packaging and receives shadowing warning if user skill exists.
         other = self.root / "inference"
         other.mkdir()
         (other / "pyproject.toml").touch()
         (other / ".agents/skills" / install.SKILLS[3]).mkdir(parents=True)
-        warned = self.invoke(*cmd, "--project", other, "--skill", ai, split=True)
-        self.assertEqual(json.loads(warned.stdout)["skills"], {ai: "add"})
+        warned = self.invoke(
+            *cmd, "--project", other, "--skill", ai, "--skill", pi_skill, split=True
+        )
+        self.assertEqual(
+            json.loads(warned.stdout)["skills"], {ai: "add", pi_skill: "add"}
+        )
         self.assertIn("遮蔽风险", warned.stderr)
         # Legacy Go project with promoted skill in .agents/.agent-rules.json stays compatible.
         go_repo = self.root / "go-app"
@@ -638,6 +660,7 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
                 "--with-http",
             )
             self.assertTrue((go_proj / ".golangci.yml").is_file())
+            self.assertIn("govulncheck", (go_proj / "Makefile").read_text())
             go_env = dict(self.env, GOCACHE=str(self.root / "gocache"))
             ok_go = subprocess.run(
                 ["go", "test", "./..."],
@@ -691,6 +714,8 @@ assert not supported("0.7.0","1.0.0",(0,8),pins)
         )
         self.assertTrue((ws / "rustfmt.toml").is_file())
         self.assertTrue((ws / "deny.toml").is_file())
+        toolchain = (ws / "rust-toolchain.toml").read_text()
+        self.assertIn('components = ["rustfmt", "clippy"]', toolchain)
 
         def run_gate(expect_ok=True):
             proc = subprocess.run(

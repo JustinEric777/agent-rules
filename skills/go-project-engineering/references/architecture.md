@@ -41,7 +41,7 @@
 | 通用 C/OpenCV 桥接放在某个业务域导致 `media → domain` 倒挂 | 将共享原生算子下沉到 `internal/native/`（或纯像素基础包），同时在 `dag_test.go` 开启顶层领域包级 DAG 检查 |
 | 禁止包内 `*_test.go` 迫使维护“白盒 overlay” | L1 单元测试采用标准同包 `*_test.go`（Go 编译天然排除测试文件）；L2/L3 跨模块与架构验收放 `verification/tests/` |
 | 全部请求结构体堆在单个 `requests.go` | `internal/api/request/` 与 `internal/api/handler/` 按同业务维度拆文件 |
-| 仅跑 `gofmt` + `go vet`，缺失错误与资源泄漏静态检查 | 补齐 `goimports` 三段分组与 `golangci-lint`（`errcheck`、`staticcheck`、`bodyclose`、`ineffassign`）；在 `dag_test.go` 锁定驱动单点导入（如 `go-sqlite3` 仅限 `internal/db`） |
+| 仅跑 `gofmt` + `go vet`，缺失错误与资源泄漏静态检查 | 补齐 `goimports` 三段分组、`golangci-lint`（`errcheck`、`staticcheck`、`bodyclose`、`ineffassign`）与可选漏洞审计 `govulncheck ./...`，保持与 `gopls` 语义一致；在 `dag_test.go` 锁定驱动单点导入（如 `go-sqlite3` 仅限 `internal/db`） |
 | 构建脚本在仓库根创建临时目录或静默降级宿主工具 | 临时构建与原生编译输出统一放仓外 `/tmp` 私有目录；宿主 `ffmpeg`/`ffprobe` 启动时探测所需解码器/滤镜，缺失则显式报错 |
 
 ## 3. 架构与文档门禁

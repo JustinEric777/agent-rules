@@ -88,15 +88,16 @@ for gate in [False, True]:
     assert snapshot(root) == after
     run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=root)
 
-# Verify seamless 0.7.0 -> 0.8.0 upgrade via old workspace.py + scaffold bridge & rollback.
-bridge_home = WORK / "bridge-home"
-bridge_skills = bridge_home / ".agents/skills"
-bridge_skills.mkdir(parents=True)
-shutil.copytree(KIT, bridge_skills / "engineering-workspace")
-shutil.copytree(PY_KIT, bridge_skills / "python-project-scaffold")
-bridge_env = dict(os.environ, HOME=str(bridge_home))
+# Verify direct 0.7.0 -> 1.0.0 single-hop upgrade and clean rollback to frozen 0.7.0.
+user_home = WORK / "user-home"
+user_skills = user_home / ".agents/skills"
+user_skills.mkdir(parents=True)
+shutil.copytree(KIT, user_skills / "engineering-workspace")
+shutil.copytree(PY_KIT, user_skills / "python-project-engineering")
+user_env = dict(os.environ, HOME=str(user_home))
+ws_init = user_skills / "engineering-workspace/scripts/init_workspace.py"
 for gate in [False, True]:
-    root = fixture(f"bridge-{gate}", gate)
+    root = fixture(f"hop-{gate}", gate)
     backup_dir = WORK / f"rollback-{gate}"
     shutil.copytree(root / "plan", backup_dir)
     before = snapshot(root)
@@ -104,21 +105,25 @@ for gate in [False, True]:
         PY,
         "-I",
         "-B",
-        "plan/tools/workspace.py",
-        "upgrade",
+        ws_init,
+        "--target",
+        root,
+        "--upgrade",
         "--dry-run",
         cwd=root,
-        env=bridge_env,
+        env=user_env,
     )
     assert snapshot(root) == before
     run(
         PY,
         "-I",
         "-B",
-        "plan/tools/workspace.py",
-        "upgrade",
+        ws_init,
+        "--target",
+        root,
+        "--upgrade",
         cwd=root,
-        env=bridge_env,
+        env=user_env,
     )
     meta = json.loads((root / "plan/workspace.json").read_text())
     assert meta["workspace_version"] == target_version
@@ -130,7 +135,7 @@ for gate in [False, True]:
         "plan/tools/workspace.py",
         "check",
         cwd=root,
-        env=bridge_env,
+        env=user_env,
     )
     st = json.loads(status_out.splitlines()[0])
     assert st["installed"] == target_version and st["available"] == target_version
@@ -139,7 +144,7 @@ for gate in [False, True]:
     shutil.rmtree(root / "plan")
     shutil.copytree(backup_dir, root / "plan")
     assert snapshot(root) == before
-    run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=root, env=bridge_env)
+    run(PY, "-I", "-B", "plan/tools/workspace.py", "check", cwd=root, env=user_env)
 
 for case in (
     "version",
@@ -181,12 +186,12 @@ for case in (
     upgrade(root, fail=True)
     assert snapshot(root) == before
 
-for invalid in ("0.5.0", "0.6.0", "0.7.99", "0.8.1", "0.9.0", "../0.7.0"):
+for invalid in ("0.5.0", "0.6.0", "0.7.99", "0.8.0", "1.0.1", "1.1.0", "../0.7.0"):
     root = fixture("unsupported-" + invalid.replace("/", "-"))
     path = root / "plan/workspace.json"
     old = json.loads(path.read_bytes())
     old["workspace_version"] = invalid
-    if invalid in ("0.8.1", "0.9.0"):
+    if invalid in ("1.0.1", "1.1.0"):
         old["source"] = {"skill": "engineering-workspace"}
     path.write_text(json.dumps(old))
     original = snapshot(root)
@@ -199,7 +204,7 @@ for invalid in ("0.5.0", "0.6.0", "0.7.99", "0.8.1", "0.9.0", "../0.7.0"):
 skills_copy = WORK / "skills-copy"
 copy = skills_copy / "engineering-workspace"
 shutil.copytree(KIT, copy)
-shutil.copytree(PY_KIT, skills_copy / "python-project-scaffold")
+shutil.copytree(PY_KIT, skills_copy / "python-project-engineering")
 folder = copy / "assets/migrations"
 isolated = copy / "scripts/init_workspace.py"
 root = fixture("valid-source")
@@ -332,7 +337,7 @@ save(
         "version/source/digest",
         "preview",
         "repeat",
-        "bridge 0.7.0 -> 0.8.0 and rollback",
+        "direct 0.7.0 -> 1.0.0 and rollback",
         "custom",
         "wrong marker",
         "symlink",

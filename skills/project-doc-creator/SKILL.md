@@ -1,6 +1,6 @@
 ---
 name: project-doc-creator
-description: "用于新建或系统修订项目指南、架构说明、部署手册、排障文档及文档索引。按读者任务核对真实代码、命令、配置和验收证据。"
+description: "新建或系统修订项目指南、架构/部署/排障文档、ADR 与索引时使用。纯代码小改不触发。"
 license: MIT
 ---
 

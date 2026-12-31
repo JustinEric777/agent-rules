@@ -1,6 +1,6 @@
 ---
 name: karpathy-guidelines
-description: Use when writing, editing, reviewing, debugging, refactoring, simplifying, or optimizing code. Trigger for implementation plans, architecture changes, bug fixes, code review, large edits, maintainability work, and requests involving best practices. Helps avoid overengineering, hidden assumptions, broad rewrites, speculative abstractions, and unverifiable changes. Do not use for trivial one-line edits unless the user asks for review or careful implementation.
+description: "Use when writing, debugging, reviewing, or refactoring code to avoid overengineering, hidden assumptions, and broad rewrites. Skip for trivial one-line edits."
 license: MIT
 ---
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 KIT = Path(__file__).resolve().parents[1]
-PY_KIT = KIT.parent / "python-project-scaffold"
+PY_KIT = KIT.parent / "python-project-engineering"
 tmp = tempfile.TemporaryDirectory(prefix="engineering-ws-")
 WORK = Path(tmp.name)
 PY = sys.executable

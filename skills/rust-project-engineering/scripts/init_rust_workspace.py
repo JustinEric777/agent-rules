@@ -80,6 +80,9 @@ def build_files(name, prefix, edition):
 
     files = {
         "Cargo.toml": root_toml,
+        "rust-toolchain.toml": (
+            '[toolchain]\nchannel = "stable"\ncomponents = ["rustfmt", "clippy"]\n'
+        ),
         ".gitignore": "/target/\n/plan/\n/.agents/\n/.codex/\n",
         "rustfmt.toml": rustfmt,
         "deny.toml": deny,
@@ -183,7 +186,7 @@ def build_files(name, prefix, edition):
             "use crate::response::LabelResponse;\n\n"
             "pub fn handle_label<S: LabelStore>(\n"
             "    store: &S,\n"
-            "    req: LabelRequest,\n"
+            "    req: &LabelRequest,\n"
             ") -> Result<LabelResponse, String> {\n"
             "    let dto = normalize_label(store, &req.label)\n"
             '        .map_err(|_| "empty label".to_owned())?;\n'
@@ -197,7 +200,7 @@ def build_files(name, prefix, edition):
             "use crate::response::LabelResponse;\n\n"
             "pub fn dispatch_label<S: LabelStore>(\n"
             "    store: &S,\n"
-            "    req: LabelRequest,\n"
+            "    req: &LabelRequest,\n"
             ") -> Result<LabelResponse, String> {\n"
             "    handle_label(store, req)\n"
             "}\n"
@@ -216,7 +219,7 @@ def build_files(name, prefix, edition):
         f"crates/{c_cli}/src/cli.rs": (
             "use std::process::ExitCode;\n\n"
             "use crate::bootstrap;\n\n"
-            "pub fn run(args: impl Iterator<Item = String>) -> ExitCode {\n"
+            "pub(crate) fn run(args: impl Iterator<Item = String>) -> ExitCode {\n"
             '    let input = args.collect::<Vec<_>>().join(" ");\n'
             '    let sample = if input.trim().is_empty() { "demo" } else { &input };\n'
             "    let runtime = bootstrap::build();\n"
@@ -238,7 +241,7 @@ def build_files(name, prefix, edition):
             f"use {mod_db}::MemoryStore;\n"
             f"use {mod_workflow}::LabelStore;\n\n"
             "#[derive(Debug)]\n"
-            "pub struct StoreBridge(pub MemoryStore);\n\n"
+            "pub(crate) struct StoreBridge(pub(crate) MemoryStore);\n\n"
             "impl LabelStore for StoreBridge {\n"
             f"    fn save(&self, label: &{mod_workflow}::Label) "
             "-> Result<(), String> {\n"
@@ -246,18 +249,17 @@ def build_files(name, prefix, edition):
             "    }\n"
             "}\n\n"
             "#[derive(Debug)]\n"
-            "pub struct App {\n"
+            "pub(crate) struct App {\n"
             "    store: StoreBridge,\n"
             "}\n\n"
             "impl App {\n"
-            "    pub fn new(store: StoreBridge) -> Self {\n"
+            "    pub(crate) fn new(store: StoreBridge) -> Self {\n"
             "        Self { store }\n"
             "    }\n\n"
-            "    pub fn normalize(&self, raw: &str) -> Result<String, String> {\n"
-            "        let resp = dispatch_label(\n"
-            "            &self.store,\n"
-            "            LabelRequest { label: raw.to_owned() },\n"
-            "        )?;\n"
+            "    pub(crate) fn normalize(&self, raw: &str) "
+            "-> Result<String, String> {\n"
+            "        let req = LabelRequest { label: raw.to_owned() };\n"
+            "        let resp = dispatch_label(&self.store, &req)?;\n"
             "        Ok(resp.data.label)\n"
             "    }\n"
             "}\n"
@@ -265,7 +267,7 @@ def build_files(name, prefix, edition):
         f"crates/{c_cli}/src/bootstrap.rs": (
             f"use {mod_db}::MemoryStore;\n\n"
             "use crate::app::{App, StoreBridge};\n\n"
-            "pub fn build() -> App {\n"
+            "pub(crate) fn build() -> App {\n"
             "    App::new(StoreBridge(MemoryStore))\n"
             "}\n"
         ),

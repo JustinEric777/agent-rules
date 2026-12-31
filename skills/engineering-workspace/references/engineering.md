@@ -26,8 +26,10 @@
 | `arch` | 单向 DAG 与边界门禁（`inspect_project.py` / `dag_test.go` / `check_workspace_dag.py` / `check_dependencies.mjs`） |
 | `verify` | 串联 `fmt`、`lint`、`test`、`arch` 作为交付前统一检查入口 |
 
+- **LSP 与 CLI 门禁边界**：当 IDE 或 Agent 宿主提供 LSP（`pyright`/`basedpyright`、`gopls`、`rust-analyzer`、`vtsls`）时，重构改签名与存量审计优先使用 LSP 查定义、引用与实时诊断；但 LSP 诊断不能替代可复现证据，交付验收一律以 `make verify` 等无状态确定性 CLI 实跑为准，且不在项目构建或 CI 脚本中管理 LSP 进程。
+
 ## 三、交付前核对
 
 1. 按真实工作树差异核对目标、公开契约、有效证据与未覆盖范围；旧成功若输入或代码变化仅作基线，不冒充实测。
 2. 仅在范围、决定、阶段、阻塞或证据变化时更新任务页唯一检查点；只读分析与纯评审不产生文件写入。
-3. 核对相关基线：[分层总览](architecture.md)、[资源生命周期](resource-lifecycle.md)、[公开契约与迁移](contracts-and-migrations.md)、[定向验证](verification.md)、[可观测性](observability.md)、[安全基线](security-baseline.md)与[本地工作区](workspace.md)。
+3. 核对相关基线：[分层总览](architecture.md)、[通用代码设计](code-design.md)、[通用数据库设计](database-design.md)、[资源生命周期](resource-lifecycle.md)、[公开契约与迁移](contracts-and-migrations.md)、[定向验证](verification.md)、[可观测性](observability.md)、[安全基线](security-baseline.md)与[本地工作区](workspace.md)。

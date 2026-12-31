@@ -1,6 +1,6 @@
 ---
 name: frontend-engineering
-description: "用于 React/TypeScript/Vite 前端工程的目录分层、单向依赖与零循环门禁、前后端契约联动验收及 Playwright 浏览器分级测试。纯后端改动或仅局部文案微调无需触发。"
+description: "React/TS/Vite 前端单向分层与零环门禁、前后端契约联动及 Playwright 分级测试时使用。纯后端或文案微调不触发。"
 license: MIT
 ---
 
@@ -15,7 +15,7 @@ license: MIT
 node .agents/skills/frontend-engineering/scripts/check_dependencies.mjs --root frontend --src src
 ```
 
-3. **前后端契约联动**：后端接口路径、请求/响应字段或错误码变更时，同步更新前端 `types/` 与 `services/` 映射，并补跑 `eslint`、`tsc --noEmit`、`vitest` 与受影响交互用例。
+3. **前后端契约联动与类型/格式对齐**：后端接口路径、请求/响应字段或错误码变更时，同步更新前端 `types/` 与 `services/` 映射，并补跑 `eslint`、`tsc --noEmit`、`vitest` 与受影响交互用例。`tsconfig.json` 保持 `strict: true` 使编辑器 TS LSP 与 `tsc --noEmit` 语义一致，格式化沿用项目既有的 Prettier 或 Biome，不引入第二套工具。
 4. **Playwright 分级矩阵**：
    - **L1（日常默认）**：`eslint` + `tsc` + `vitest` 组件/逻辑单测，不开浏览器。
    - **L2（交互/原生媒体/布局变更）**：组件测试无法证明时，日常最多补跑一个 Linux Chromium DPR 1 场景。

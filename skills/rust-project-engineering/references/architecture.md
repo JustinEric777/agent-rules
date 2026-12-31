@@ -1,6 +1,8 @@
 # Rust 工程架构与三语言同构规范
 
-本规范与 Python（`bird-trace` 基准）、Go（`zplume` 基准）共享同一套 **DDD 领域边界 + 单向 DAG** 分层心智模型，同时充分利用 Rust 的 Cargo Workspace 与类型系统将架构约束前移至编译期。具体抽象与设计模式取舍见[领域与代码设计](code-design.md)。
+> **按需查阅**：标准 Cargo Workspace 目录布局（§1）· Python/Go/Rust 三语言同构对照（§2）· `[workspace.metadata.engineering]` 架构门禁声明（§3）· 测试分层与构建纪律（§4）。
+
+本规范与 Python、Go 共享同一套 **DDD 领域边界 + 单向 DAG** 分层心智模型，同时充分利用 Rust 的 Cargo Workspace 与类型系统将架构约束前移至编译期。具体抽象与设计模式取舍见[领域与代码设计](code-design.md)。
 
 ## 1. 标准 Cargo Workspace 目录布局
 

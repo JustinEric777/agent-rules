@@ -6,6 +6,8 @@
 !/docs/
 /docs/*
 !/docs/engineering-workspace-rules.md
+!/docs/language-guides.md
+!/docs/maintenance-and-migration.md
 !/AGENTS.md
 !/install.py
 !/distribution.txt
@@ -17,6 +19,7 @@
 /project-skills/*
 !/project-skills/ai-model-inference/
 !/project-skills/frontend-engineering/
+!/project-skills/pyinstaller-packaging/
 !/project-skills/ui-polish-system/
 !/skills/
 /skills/*
@@ -24,10 +27,7 @@
 !/skills/go-project-engineering/
 !/skills/karpathy-guidelines/
 !/skills/project-doc-creator/
-!/skills/pyinstaller-packaging/
-!/skills/python-db-engineering/
-!/skills/python-project-alignment/
-!/skills/python-project-scaffold/
+!/skills/python-project-engineering/
 !/skills/rust-project-engineering/
 __pycache__/
 *.py[cod]

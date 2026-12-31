@@ -1,58 +1,77 @@
 # Agent Rules
 
-[简体中文](README.md) · English · [Engineering workspace guide (Chinese)](docs/engineering-workspace-rules.md)
+[简体中文](README.md) · English · [Workspace Guide (ZH)](docs/engineering-workspace-rules.md) · [Language Guides (ZH)](docs/language-guides.md) · [Maintenance & 1.0.0 Migration (ZH)](docs/maintenance-and-migration.md)
 
-Maintain nine user skills, three optional project skills, Python/Go/Rust/frontend conventions, project scaffolding, and cross-language planning and session tools in one repository. Install once per machine and opt in per project. Each application keeps its own code, private skills, tasks and verification records.
+Maintain the **1.0.0 symmetric engineering system** in one repository: **six user skills** (three cross-language foundations + three symmetric language skills for Python, Go and Rust), **four optional project skills**, single-source cross-language baselines, and local Plan/Session tools. Install once per machine and opt in per project; each application keeps its own code, real tasks, credentials and verification records.
 
 ## Install or update with one command
 
-Clone this repository into a separate trusted directory. From its root, run the command as your development user on Linux with Python 3.11–3.13. Installation uses only the standard library.
+Clone this repository into a separate trusted directory and run as your development user from the repo root (Linux, Python 3.11–3.13, standard library only).
 
 ```bash
+python3 -I -B install.py --dry-run
 python3 -I -B install.py
 ```
 
-Preview changes with `python3 -I -B install.py --dry-run`. The installer reads the working tree, including uncommitted changes. Open a fresh session to check skill discovery. Avoid sudo and keep this checkout outside skill discovery directories.
+The installer reads the current working tree (including uncommitted edits), writes a single JSON action plan to stdout, and sends warnings and backup paths to stderr. Open a fresh session to confirm all six user skills are discovered. Avoid `sudo` and keep this checkout outside skill discovery directories.
 
 | Result | What happens |
 |---|---|
 | `add` | Copies a listed directory into `~/.agents/skills/` |
-| `keep` | Identical content. The first run records fingerprints in `~/.agents/.agent-rules.json`. Later unchanged runs skip writes |
-| `update` | Replaces a copy only if it matches the previous record. Find the old directory and record under the reported `~/.agents/.agent-rules-*/previous/` |
-| `conflict` | Stops the batch. Back up and compare local edits, merge intended changes into the source or move the custom copy outside discovery, then preview again |
+| `keep` | Identical content. First run records digests in `~/.agents/.agent-rules.json`; later unchanged runs skip writes |
+| `update` | Replaces a copy only if it matches the previous record; old copies and state stay in `~/.agents/.agent-rules-*/previous/` |
+| `conflict` | Stops the batch. Back up and compare local edits, merge intended changes or move custom copies outside discovery, then preview again |
 
-The installer locks updates, switches directories individually and rolls back handled failures. Check the source version before installing because downgrades are possible. After an interruption, pause concurrent writes, inspect new, previous, the installation and its record, restore matching directories and metadata, then preview again. Unrelated skills, projects and trust settings stay untouched.
+Upgrading from `0.7.0` to `1.0.0` stays compatible with legacy `.agent-rules.json` records and prints a stderr hint to review and remove retired or demoted directories manually (never auto-deleted). See [1.0.0 migration](docs/maintenance-and-migration.md#100-使用与迁移).
 
 ## Optional project skills
 
-The default install updates nine user skills (including the cross-language `engineering-workspace` and the Python, Go and Rust language skills). Select any of these three domain/frontend project skills for the target’s `.agents/skills/`. Replace the path with a real project root. For a single skill keep just one `--skill NAME` pair. Review the preview before writing.
+Select any of these four domain or delivery skills for a target project’s `.agents/skills/` (requires Git, README, AGENTS or a project manifest). Preview before writing; repeat the command to update selected items without touching user skills or Plan setup.
 
-- [ai-model-inference](project-skills/ai-model-inference/SKILL.md) covers inference adapters, multi-backend isolation, registration, caching and resource ownership. Use its static checker only with compatible layouts.
-- [ui-polish-system](project-skills/ui-polish-system/SKILL.md) reviews page layout, interaction, responsive behavior and design systems against the existing brand and components.
-- [frontend-engineering](project-skills/frontend-engineering/SKILL.md) covers React/TS/Vite unidirectional layer and cycle gates, backend-frontend contract sync and tiered Playwright testing.
+- [ai-model-inference](project-skills/ai-model-inference/SKILL.md): inference adapters, multi-backend isolation, resource leases and device checks (language-agnostic rules; static checker targets compatible Python layouts).
+- [ui-polish-system](project-skills/ui-polish-system/SKILL.md): page-level visual hierarchy, interaction, responsive layout and design-system review.
+- [frontend-engineering](project-skills/frontend-engineering/SKILL.md): React/TS/Vite unidirectional layer and cycle gates, backend-frontend contract sync and tiered Playwright regression.
+- [pyinstaller-packaging](project-skills/pyinstaller-packaging/SKILL.md): Linux PyInstaller freezing, bundled shared libraries, host ABI requirements and startup checks.
 
 ```bash
 python3 -I -B install.py --project /path/to/python-app --skill ai-model-inference --skill ui-polish-system --dry-run
 python3 -I -B install.py --project /path/to/python-app --skill ai-model-inference --skill ui-polish-system
 python3 -I -B install.py --project /path/to/web-app --skill frontend-engineering --dry-run
+python3 -I -B install.py --project /path/to/frozen-app --skill pyinstaller-packaging --dry-run
 ```
 
-Choose a project with Git, README.md, AGENTS.md, pyproject.toml, package.json, go.mod, Cargo.toml or Makefile. Repeat the same command to update selected skills. Each project keeps its own fingerprints in `.agents/.agent-rules.json`. Unselected skills stay untouched. Back up and review customized copies first. A conflict stops the batch. Check the project’s Git ignore policy separately. This operation leaves user skills and Plan setup untouched.
+## Quick start (by task)
 
-## Use in an application
+After installation, start a fresh Codex session in the **target project root** and use a ≤100-char one-sentence trigger prompt:
 
-After installation, start a fresh Codex session in the **target project root**. The guide links below open copyable prompts in Chinese. Replace the example use case with your own.
-
-| Task | How to start |
+| Task | Where to start |
 |---|---|
-| [One-sentence trigger prompts](docs/engineering-workspace-rules.md#一句式触发指令速查) | 14 ready-to-use short prompts (≤100 chars) covering scaffolding, alignment, daily work and multi-stack checks |
-| [Create a Python project](docs/engineering-workspace-rules.md#新建-python-项目) | Use `$python-project-scaffold` to confirm the model and reasoning effort, then build the project and workspace around one real use case |
-| [Align an existing project](docs/engineering-workspace-rules.md#存量项目单次会话对齐) | Use `$python-project-alignment` to audit first and migrate one authorized flow at a time. Preserve public commands, imports and deployment contracts |
-| [Add a command or feature](docs/engineering-workspace-rules.md#日常新增命令或业务能力) | Describe the behavior and acceptance criteria. Reuse existing entry points, domain rules and write paths |
-| [Go, Rust & frontend setup](docs/engineering-workspace-rules.md#多语言与前端项目使用示例) | Use user-level `$go-project-engineering` / `$rust-project-engineering` (with built-in `init`) or opt-in frontend skill plus `$engineering-workspace` |
-| [Adopt updated rules](docs/engineering-workspace-rules.md#同步最新规则到已有项目) | Check the user installation, workspace and root instructions separately. Decide on source migration independently |
+| [One-sentence trigger prompts](docs/engineering-workspace-rules.md#一句式触发指令速查) | 14 ready-to-use short prompts (≤100 chars, four-part formula + two-step confirmation for risky writes) |
+| [Python scaffolding & alignment](docs/language-guides.md#python-项目) | `$python-project-engineering` with `init` (`Makefile` + `mypy`/`pyright` baseline), read-only `audit`, `plan`/`apply`, `db` and `develop` |
+| [Go scaffolding & DAG gates](docs/language-guides.md#go-项目) | `$go-project-engineering` with `init` (four single-file entries, `dag_test.go`, `.golangci.yml`, `Makefile`) and read-only `audit` |
+| [Rust workspace & DAG gates](docs/language-guides.md#rust-项目) | `$rust-project-engineering` with 6-crate `init` (`rust-toolchain.toml`, `check_workspace_dag.py`, `Makefile`) and read-only `audit` |
+| [Frontend & optional skills](docs/language-guides.md#前端与项目专项) | `frontend-engineering` (`check_dependencies.mjs` + Playwright), `ai-model-inference`, `ui-polish-system`, `pyinstaller-packaging` |
+| [Plan-only setup & upgrades](docs/maintenance-and-migration.md#仅接入本地工程协作) | `$engineering-workspace` for Plan-only setup, `0.7.0 → 1.0.0` single-hop upgrade, offline export and backup restore |
 
-- **Planning tools only** — Run the following from a project with README.md, AGENTS.md, pyproject.toml, go.mod, Cargo.toml, package.json or Makefile (add `--profile general` for Go/Rust/frontend/non-Python repos to omit the Python dependency checker; pure `go.mod`/`Cargo.toml` repos select `general` automatically). Review the preview before writing.
+### Multi-language scaffolding & Plan-only setup (CLI reference)
+
+Scripts run non-interactively; always review `--dry-run` before removing the preview flag.
+
+```bash
+# Python empty repo (FastAPI example; generates Makefile + mypy/pyright baseline)
+P="$HOME/.agents/skills/python-project-engineering"
+python3 -B "$P/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi --dry-run
+
+# Go empty repo (4 single-file entries + dag_test.go + .golangci.yml + Makefile)
+G="$HOME/.agents/skills/go-project-engineering"
+python3 -I -B "$G/scripts/init_go_project.py" --target "$PWD" --module example.com/notes-service --name notes --dry-run
+
+# Rust empty repo (6-crate Workspace + rust-toolchain.toml + check_workspace_dag.py + Makefile)
+R="$HOME/.agents/skills/rust-project-engineering"
+python3 -I -B "$R/scripts/init_rust_workspace.py" --target "$PWD" --name workspace-cli --prefix app --dry-run
+```
+
+Add only the local Plan/Session workspace to an existing repository (pure `go.mod`/`Cargo.toml` repos select `--profile general` automatically):
 
 ```bash
 W="$HOME/.agents/skills/engineering-workspace"
@@ -64,56 +83,26 @@ python3 -I -B plan/tools/workspace.py check
 python3 -I -B plan/tools/session.py list
 ```
 
-For an existing workspace, start with `python3 -I -B plan/tools/workspace.py status`. To upgrade, preview with `python3 -I -B plan/tools/workspace.py upgrade --dry-run`, then remove the preview flag after review. Installing skills and upgrading a project are separate actions. Current workspace template [0.8.0](skills/engineering-workspace/assets/VERSION). [Upgrade, repair, export and recovery](skills/engineering-workspace/references/workspace.md) · [Explicit session handoff](skills/engineering-workspace/assets/workspace/plan/docs/engineering.md)
+Current workspace template [1.0.0](skills/engineering-workspace/assets/VERSION) (direct single-hop upgrade from `0.7.0`). Read-only Python repo inventory: `python3 -I -B "$HOME/.agents/skills/python-project-engineering/scripts/audit.py" --target "$PWD"`.
 
-## Python entry points
-
-For new projects, the scaffold agent asks which Codex model and reasoning effort to use before writing files. You can inherit your user settings. See the [new project guide](docs/engineering-workspace-rules.md#新建-python-项目). The scripts remain non-interactive.
-
-Choose the [entry points](skills/python-project-scaffold/references/entrypoints.md) in an empty project root. This example creates a FastAPI-only service. Review the preview before running the second Python command.
-
-```bash
-S="$HOME/.agents/skills/python-project-scaffold"
-python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi --dry-run
-python3 -B "$S/scripts/init_project.py" --target "$PWD" --name sample --python 3.12 --features workflow,fastapi
-```
-
-When wiring is needed, use one `bootstrap.py` at the source root. Keep the CLI in `cli/cli.py` and extract helpers only for independent responsibilities. The default cli,workflow uses `python -m cli.cli`. Select workflow,api for WSGI `api.router:application` or workflow,fastapi for ASGI `api.app:app`. Add cli to share one workflow across both protocols. Only add server to FastAPI when running `python -m api.server` in the foreground. Preserve external hosting and existing management commands. From an existing project root run `python3 -I -B "$HOME/.agents/skills/python-project-alignment/scripts/audit.py" --target "$PWD"` for a read-only inventory before migrating one use case at a time.
-
-install.py writes a single JSON plan to stdout and diagnostics and backup notices to stderr. Early errors may leave stdout empty. Confirm success via exit status, installed digests and a second preview.
-
-## Source of truth
+## Source of truth (3 foundations + 3 language skills)
 
 | Source | Responsibility |
 |---|---|
-| [engineering-workspace](skills/engineering-workspace/SKILL.md) | Cross-language [standards](skills/engineering-workspace/references/), [Plan tools and tests](skills/engineering-workspace/assets/workspace/plan/), [workspace setup and migration](skills/engineering-workspace/scripts/init_workspace.py) |
-| [python-project-scaffold](skills/python-project-scaffold/SKILL.md) | Python [standards](skills/python-project-scaffold/references/), [project templates](skills/python-project-scaffold/assets/project/) and `inspect_project.py` |
-| [python-project-alignment](skills/python-project-alignment/SKILL.md) | Audits and incremental migrations with the matching sibling scaffold and workspace |
-| [python-db-engineering](skills/python-db-engineering/SKILL.md) | Owns SQLite and PostgreSQL assets used by scaffold when selected |
-| [go-project-engineering](skills/go-project-engineering/SKILL.md) | Go scaffold `init_go_project.py`, single-file assembly, dual DAG gate and DB norms |
-| [rust-project-engineering](skills/rust-project-engineering/SKILL.md) | Rust Workspace scaffold `init_rust_workspace.py`, offline crate DAG gate and unsafe isolation |
-| [karpathy-guidelines](skills/karpathy-guidelines/SKILL.md) | Implementation and review |
-| [project-doc-creator](skills/project-doc-creator/SKILL.md) | Engineering documentation and ADRs |
-| [pyinstaller-packaging](skills/pyinstaller-packaging/SKILL.md) | Packaging, host dependencies and runtime checks |
+| [engineering-workspace](skills/engineering-workspace/SKILL.md) | Single cross-language source of truth for [baselines](skills/engineering-workspace/references/) (architecture, code design, database design, contracts, lifecycle, observability, security, verification), [Plan tools](skills/engineering-workspace/assets/workspace/plan/) and [workspace lifecycle](skills/engineering-workspace/scripts/init_workspace.py) |
+| [karpathy-guidelines](skills/karpathy-guidelines/SKILL.md) | Implementation discipline and minimal-change review |
+| [project-doc-creator](skills/project-doc-creator/SKILL.md) | Engineering documentation, runbooks and ADRs |
+| [python-project-engineering](skills/python-project-engineering/SKILL.md) | Symmetric Python skill (`init`/`audit`/`plan`/`apply`/`db`/`develop`), [standards](skills/python-project-engineering/references/), [templates & DB assets](skills/python-project-engineering/assets/) and `inspect_project.py` |
+| [go-project-engineering](skills/go-project-engineering/SKILL.md) | Symmetric Go skill (`init`/`audit`/`develop`), `init_go_project.py`, `dag_test.go` and DB adapter |
+| [rust-project-engineering](skills/rust-project-engineering/SKILL.md) | Symmetric Rust skill (`init`/`audit`/`develop`), `init_rust_workspace.py`, `check_workspace_dag.py` and `unsafe` isolation |
 
-Edit shared rules here. Tools update installed copies and managed project files. Synthetic order fixtures support focused tests. Generated projects include a replaceable example. Keep application data, historical receipts, models, credentials, production settings and application-specific verification tools out of this repository.
+## Distribution boundaries & verification
 
-## Distribution boundaries
-
-[distribution.txt](distribution.txt) lists approved relative paths. Review additions before listing them. Git ignores do not replace disk checks. Before committing, run the tests below and review actual changes, untracked files and third-party terms. Automated checks can only flag known patterns.
-
-[Order fixtures](skills/python-project-scaffold/tests/fixtures/orders/) ship with the skill for three rounds of regression testing. Ordinary projects receive a replaceable label example and the selected database assets. Plan-only setup writes workspace files only. Keep application code, configuration, history and evidence in each application.
-
-## Maintenance and verification
-
-The preview reports source and installed template versions plus per-skill content status. Review possible downgrades and unknown versions. Content can change within a version. Tests compare Git with disk and skip checkout metadata checks offline. The installer checks skill distribution independently of Git.
+- [distribution.txt](distribution.txt) lists all 151 approved relative paths; review additions before listing them and keep real application code, receipts, models, credentials and production configs out of this repo. [Order fixtures](skills/python-project-engineering/tests/fixtures/orders/) support isolated three-round regression tests only.
+- Run the full repository test suite before committing and run skill-specific suites for affected templates (see [release checklist](docs/maintenance-and-migration.md#规则仓库维护与发布前核对) and [AGENTS.md](AGENTS.md)):
 
 ```bash
 python3 -I -B -m unittest discover -s tests -v
 ```
 
-Tests use a temporary HOME for installs, repeat runs, updates, conflicts, locking, rollback and detached workspaces. Optional pytest discovery defaults to the root tests directory. Select focused [scaffold tests](skills/python-project-scaffold/SKILL.md) when changing templates. Review the file list, sensitive content and third-party terms before committing. Include versioning, migration and rollback for managed changes. See [AGENTS.md](AGENTS.md).
-
-[Before delivery](docs/engineering-workspace-rules.md#交付前核对), reconcile behavior, evidence and documentation. Split work when acceptance or rollback is independent. Agents maintain tasks and checkpoints by delivery goal, even without an explicit planning request. Resume explicitly. Analysis alone makes no changes. Preview direct upgrades only from 0.7.0 to 0.8.0 on a private copy (existing 0.7.0 `workspace.py` upgrades smoothly via the thin bridge in scaffold). For 0.6.0 or earlier, verify a historical kit using the [support window](skills/engineering-workspace/references/workspace.md). Check managed digests, capabilities and local edits. Map actual imports before enabling entrypoint restrictions.
-
-[Resource lifecycle](skills/engineering-workspace/references/resource-lifecycle.md) · [Contracts and migrations](skills/engineering-workspace/references/contracts-and-migrations.md) · [Verification](skills/engineering-workspace/references/verification.md) · [Observability](skills/engineering-workspace/references/observability.md) · [Security baseline](skills/engineering-workspace/references/security-baseline.md)
+**Cross-language baselines**: [Architecture overview](skills/engineering-workspace/references/architecture.md) · [Code design](skills/engineering-workspace/references/code-design.md) · [Database design](skills/engineering-workspace/references/database-design.md) · [Resource lifecycle](skills/engineering-workspace/references/resource-lifecycle.md) · [Contracts & migrations](skills/engineering-workspace/references/contracts-and-migrations.md) · [Observability](skills/engineering-workspace/references/observability.md) · [Security baseline](skills/engineering-workspace/references/security-baseline.md) · [Verification](skills/engineering-workspace/references/verification.md) · [Workspace lifecycle](skills/engineering-workspace/references/workspace.md)

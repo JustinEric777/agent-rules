@@ -1,4 +1,0 @@
-interface:
-  display_name: "Python 数据库模块"
-  short_description: "统一 SQLite 与 PostgreSQL 的连接、事务、结构定义、仓储和风格"
-  default_prompt: "使用 $python-db-engineering，为目标项目选定 SQLite 或 PostgreSQL，按连接、事务、结构定义和仓储职责实现一条可验证的业务链。"

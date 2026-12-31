@@ -11,7 +11,7 @@
 
 ## 二、Python / Go / Rust / 前端分层同构对照
 
-| 逻辑层 | Python（`python-project-scaffold`） | Go（`go-project-engineering`） | Rust（`rust-project-engineering`） | 前端（`frontend-engineering`） |
+| **逻辑层** | **Python（`python-project-engineering`）** | **Go（`go-project-engineering`）** | **Rust（`rust-project-engineering`）** | **前端（`frontend-engineering`）** |
 |---|---|---|---|---|
 | **协议/展示入口** | `cli/cli.py`、`api/{app,router,handler,request,response,middleware}` | `cmd/<app>/main.go`、`internal/cli`、`internal/api/{router,handler,request,response,middleware}` | `<prefix>-cli`、`<prefix>-api` | `pages/`、`components/`、`hooks/` |
 | **装配入口** | 根或包根唯一 `bootstrap.py` | `internal/bootstrap/bootstrap.go` | `<prefix>-cli` 启动装配函数 | `app/providers` |
@@ -22,6 +22,8 @@
 
 ## 三、配套通用基线
 
+- [通用领域与代码设计](code-design.md)
+- [通用数据库与存储设计](database-design.md)
 - [资源生命周期与并发背压](resource-lifecycle.md)
 - [公开契约、统一错误与历史迁移](contracts-and-migrations.md)
 - [可观测性（结构化日志、探针与指标）](observability.md)

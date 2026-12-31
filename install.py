@@ -15,25 +15,28 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parent / "skills"
 SKILLS = (
     "engineering-workspace",
-    "python-project-scaffold",
-    "python-project-alignment",
-    "python-db-engineering",
-    "karpathy-guidelines",
-    "project-doc-creator",
-    "pyinstaller-packaging",
+    "python-project-engineering",
     "go-project-engineering",
     "rust-project-engineering",
+    "karpathy-guidelines",
+    "project-doc-creator",
 )
 WORKSPACE_SKILL = "engineering-workspace"
 VERSIONED_SKILLS = (
     "engineering-workspace",
+    "python-project-engineering",
+)
+RETIRED_USER_SKILLS = (
     "python-project-scaffold",
     "python-project-alignment",
+    "python-db-engineering",
+    "pyinstaller-packaging",
 )
 PROJECT_SKILLS = (
     "ai-model-inference",
     "ui-polish-system",
     "frontend-engineering",
+    "pyinstaller-packaging",
 )
 PROMOTED_PROJECT_SKILLS = (
     "go-project-engineering",
@@ -73,6 +76,8 @@ ROOT_FILES = {
     "install.py",
     "distribution.txt",
     "docs/engineering-workspace-rules.md",
+    "docs/language-guides.md",
+    "docs/maintenance-and-migration.md",
     "tests/test_install.py",
     "tests/test_distribution.py",
 }
@@ -310,8 +315,14 @@ def inspect(source, base, selected):
     allowed_state = set(CATALOG[source.name])
     if source.name == "project-skills":
         allowed_state |= set(PROMOTED_PROJECT_SKILLS)
+    else:
+        allowed_state |= set(RETIRED_USER_SKILLS)
     ensure(set(managed) <= allowed_state, "登记记录与目标范围不符")
-    expected, before, actions = managed.copy(), {}, {}
+    if source.name == "skills":
+        expected = {k: v for k, v in managed.items() if k not in RETIRED_USER_SKILLS}
+    else:
+        expected = managed.copy()
+    before, actions = {}, {}
     for name in selected:
         src = source / name
         expected[name] = fingerprint(src, source=True)
@@ -339,7 +350,8 @@ def inspect(source, base, selected):
     version = versions[0]
     ensure(
         re.fullmatch(r"\d+\.\d+\.\d+", version) and len(set(versions)) == 1,
-        "workspace、scaffold 与 alignment 版本不匹配，请核对 assets/VERSION",
+        "engineering-workspace 与 python-project-engineering 版本不匹配，"
+        "请核对 assets/VERSION",
     )
     for f in ("tools/check.py", "tools/session.py", "tools/workspace.py", "README.md"):
         regular(source / WORKSPACE_SKILL / "assets/workspace/plan" / f)
@@ -394,6 +406,15 @@ def install(source, base, dry_run, selected=SKILLS):
     )
     if direction in {"downgrade", "unknown"}:
         print("警告：已安装的模板版本较高或未知，请核对变更和备份。", file=sys.stderr)
+    if source.name == "skills" and dest.is_dir():
+        present = {p.name for p in dest.iterdir() if p.is_dir()}
+        leftover = sorted(present & set(RETIRED_USER_SKILLS))
+        if leftover:
+            names = ", ".join(leftover)
+            print(
+                f"提示：用户目录含已合并或下沉的旧 Skill，核对后可清理：{names}",
+                file=sys.stderr,
+            )
     if source.name == "project-skills" and dest.is_dir():
         present = {p.name for p in dest.iterdir() if p.is_dir()}
         shadowed = sorted(present & set(SKILLS))

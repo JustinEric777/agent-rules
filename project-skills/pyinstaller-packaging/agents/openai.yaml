@@ -1,0 +1,4 @@
+interface:
+  display_name: "PyInstaller Packaging"
+  short_description: "Configure and verify Linux PyInstaller freezing, bundled shared libraries, and ABI parity"
+  default_prompt: "Use $pyinstaller-packaging to configure or diagnose Linux PyInstaller spec files, bundled shared libraries, host ABI requirements, and frozen startup verification."

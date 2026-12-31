@@ -62,7 +62,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(
             json.loads(
                 self.call(
-                    self.dest / "python-project-alignment/scripts/audit.py",
+                    self.dest / "python-project-engineering/scripts/audit.py",
                     "--target",
                     project,
                 )

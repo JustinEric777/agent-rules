@@ -51,7 +51,7 @@ def valid_digest(value):
 
 def expected_source(version):
     parts = tuple(map(int, version.split(".")))
-    return {"skill": LEGACY_SKILL if parts < (0, 8, 0) else SKILL}
+    return {"skill": LEGACY_SKILL if parts < (1, 0, 0) else SKILL}
 
 
 def validate(data):

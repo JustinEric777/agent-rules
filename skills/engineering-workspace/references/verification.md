@@ -27,3 +27,19 @@
 
 - **隔离完整性**：只切换 `cwd`/`HOME` 无法隔离锚定源码根的配置；启动前核实加载来源与所有写入路径均指向仓外私有临时根（如 `/tmp` 下的独立 `0700` 目录），禁止在同级工作空间堆积临时副本或硬链接生产/模型文件。
 - **跨机传输与授权**：远端 SSH 复用固定 `known_hosts`，传输前只读核算目标卷可用空间、累计占用与新增峰值，并预留安全余量；按授权限定远端磁盘与执行时长预算，超额立即停在对应分支，不沿用旧会话或历史版本的板端授权。
+
+## 最小通用 CI 示例（复用统一 `Makefile` 契约）
+
+各语言项目按统一 `Makefile` 暴露 `fmt`/`lint`/`test`/`arch`/`verify` 后，CI 只需调用唯一入口即可，避免在多处维护漂移命令：
+
+```yaml
+name: verify
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 按语言安装锁定工具链（Python: uv sync --frozen / Go: setup-go / Rust: rust-toolchain.toml）
+      - run: make verify
+```
